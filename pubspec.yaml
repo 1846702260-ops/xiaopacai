@@ -1,0 +1,16 @@
+name: pocket
+description: 小趴菜 Flutter iPhone client
+publish_to: none
+version: 2.0.0+2
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/aurora.png

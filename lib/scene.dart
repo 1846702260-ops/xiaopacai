@@ -1,0 +1,233 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+
+const ink = Color(0xff090e10),
+    lime = Color(0xffd8fc88),
+    muted = Color(0xffa2acae),
+    panel = Color(0xff161d20),
+    rim = Color(0x1cffffff);
+const art = 'assets/aurora.png';
+const gap = SizedBox(height: 16);
+TextStyle style(
+  double size, [
+  Color color = Colors.white,
+  FontWeight weight = FontWeight.w400,
+]) => TextStyle(
+  fontSize: size,
+  color: color,
+  fontWeight: weight,
+  height: 1.36,
+  letterSpacing: .2,
+);
+BoxDecoration glass({Color color = panel, double radius = 24}) => BoxDecoration(
+  borderRadius: BorderRadius.circular(radius),
+  color: color,
+  border: Border.all(color: rim),
+);
+Widget round(
+  IconData icon,
+  VoidCallback tap, {
+  bool bright = false,
+  double size = 44,
+  String? label,
+}) => Container(
+  width: size,
+  height: size,
+  decoration: glass(
+    color: bright ? lime : const Color(0x99202929),
+    radius: size,
+  ),
+  child: IconButton(
+    tooltip: label,
+    onPressed: tap,
+    padding: EdgeInsets.zero,
+    icon: Icon(icon, color: bright ? ink : Colors.white, size: size * .51),
+  ),
+);
+
+class Aurora extends StatefulWidget {
+  const Aurora({super.key});
+  @override
+  State<Aurora> createState() => _AuroraState();
+}
+
+class _AuroraState extends State<Aurora> with SingleTickerProviderStateMixin {
+  late final anim = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 12),
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      anim.stop();
+    } else {
+      anim.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset(
+          art,
+          fit: BoxFit.cover,
+          alignment: const Alignment(0, -.36),
+        ),
+        CustomPaint(painter: Fireflies(anim)),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xbb02070a),
+                Colors.transparent,
+                Colors.transparent,
+                ink,
+              ],
+              stops: [0, .29, .66, 1],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class Fireflies extends CustomPainter {
+  final Animation<double> phase;
+  Fireflies(this.phase) : super(repaint: phase);
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint();
+    for (int i = 0; i < 40; i++) {
+      final t = phase.value * math.pi * 2 + i * 7.3;
+      final x = (i * 67 % 101) / 101 * s.width + math.sin(t) * 10;
+      final y = (i * 37 % 89) / 89 * s.height + math.cos(t) * 15;
+      if ((x - s.width / 2).abs() < s.width * .24 && y > s.height * .32)
+        continue;
+      final alpha = .36 + .35 * math.sin(2 * t);
+      p.color = lime.withValues(alpha: alpha);
+      c.drawCircle(Offset(x, y), i % 3 == 0 ? 1.4 : .75, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(Fireflies old) => phase != old.phase;
+}
+
+class Mood extends StatelessWidget {
+  final String title, sub;
+  final int n;
+  final VoidCallback tap;
+  const Mood(this.title, this.sub, this.n, this.tap, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final tint = [
+      lime,
+      const Color(0xffc4b8ff),
+      const Color(0xffffcd97),
+      const Color(0xff89e6e3),
+    ][n % 4];
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: tap,
+        child: Container(
+          height: 123,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            border: Border.all(color: rim),
+            borderRadius: BorderRadius.circular(23),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(tint.withValues(alpha: .15), ink),
+                panel,
+              ],
+            ),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(painter: Silk(n, tint)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 15, 14, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Icon(
+                          [
+                            Icons.graphic_eq_rounded,
+                            Icons.nightlight_round,
+                            Icons.auto_awesome,
+                            Icons.calendar_today_outlined,
+                          ][n % 4],
+                          color: tint,
+                          size: 22,
+                        ),
+                        const Icon(
+                          Icons.north_east_rounded,
+                          size: 17,
+                          color: Colors.white54,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      title,
+                      style: style(16, Colors.white, FontWeight.w600),
+                    ),
+                    Text(sub, style: style(12, Colors.white70)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class Silk extends CustomPainter {
+  final int index;
+  final Color color;
+  Silk(this.index, this.color);
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .62;
+    for (var i = 0; i < 21; i++) {
+      p.color = color.withValues(alpha: .09 + i * .014);
+      final path = Path()
+        ..moveTo(-5, s.height - 8 + i * 1.2)
+        ..cubicTo(
+          s.width * .42,
+          s.height - 35 + i * 1.6,
+          s.width * .65,
+          s.height + 42 - i * 1.4,
+          s.width + 5,
+          s.height - (index.isEven ? 50 : 24) + i * 1.7,
+        );
+      c.drawPath(path, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(Silk old) => index != old.index;
+}

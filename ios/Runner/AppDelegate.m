@@ -1,15 +1,15 @@
+#import "AppDelegate.h"
+#import "GeneratedPluginRegistrant.h"
 #import <AVFoundation/AVFoundation.h>
+#import <PhotosUI/PhotosUI.h>
 #import <Security/Security.h>
 #import <Speech/Speech.h>
-#import <UIKit/UIKit.h>
-#import <WebKit/WebKit.h>
-
-@interface Pocket
-    : UIViewController <WKScriptMessageHandler, NSURLSessionDataDelegate,
-                        AVSpeechSynthesizerDelegate, WKNavigationDelegate>
+@interface AppDelegate () <NSURLSessionDataDelegate,
+                           AVSpeechSynthesizerDelegate,
+                           PHPickerViewControllerDelegate>
 @end
-@implementation Pocket {
-  WKWebView *web;
+@implementation AppDelegate {
+  FlutterMethodChannel *channel;
   NSURLSessionDataTask *task;
   NSURLSession *session;
   AVSpeechSynthesizer *speaker;
@@ -20,25 +20,20 @@
   NSMutableData *buffer;
   NSMutableString *accumulated;
 }
-- (void)viewDidLoad {
-  [super viewDidLoad];
-  WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-  [config.userContentController addScriptMessageHandler:self name:@"pocket"];
-  web = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
-  web.autoresizingMask =
-      UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  web.scrollView.contentInsetAdjustmentBehavior =
-      UIScrollViewContentInsetAdjustmentNever;
-  web.scrollView.bounces = NO;
-  web.opaque = NO;
-  web.navigationDelegate = self;
-  self.view.backgroundColor = UIColor.blackColor;
-  [self.view addSubview:web];
-  NSURL *page = [NSBundle.mainBundle URLForResource:@"index"
-                                      withExtension:@"html"
-                                       subdirectory:@"Web"];
-  [web loadFileURL:page
-      allowingReadAccessToURL:page.URLByDeletingLastPathComponent];
+
+- (BOOL)application:(UIApplication *)app
+    didFinishLaunchingWithOptions:(NSDictionary *)options {
+  [GeneratedPluginRegistrant registerWithRegistry:self];
+  FlutterViewController *vc =
+      (FlutterViewController *)self.window.rootViewController;
+  channel = [FlutterMethodChannel methodChannelWithName:@"pocket"
+                                        binaryMessenger:vc.binaryMessenger];
+  __weak AppDelegate *weakSelf=self;
+  [channel
+      setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        [weakSelf handle:call.arguments];
+        result(nil);
+      }];
   speaker = [AVSpeechSynthesizer new];
   speaker.delegate = self;
   session =
@@ -46,20 +41,41 @@
                                                  .ephemeralSessionConfiguration
                                     delegate:self
                                delegateQueue:NSOperationQueue.mainQueue];
+  return [super application:app didFinishLaunchingWithOptions:options];
 }
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
-  [task cancel];
-  task = nil;
-  [self stopMic];
-  [speaker stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-  [view reload];
+- (NSString *)path {
+  return [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,
+                                              NSUserDomainMask, YES)
+              .firstObject stringByAppendingPathComponent:@"pacai-v2.json"];
 }
-- (void)webView:(WKWebView *)view
-    decidePolicyForNavigationAction:(WKNavigationAction *)action
-                    decisionHandler:
-                        (void (^)(WKNavigationActionPolicy))decision {
-  decision(action.request.URL.isFileURL ? WKNavigationActionPolicyAllow
-                                        : WKNavigationActionPolicyCancel);
+- (void)picker:(PHPickerViewController *)picker
+    didFinishPicking:(NSArray<PHPickerResult *> *)results {
+  [picker dismissViewControllerAnimated:YES completion:nil];
+  [results.firstObject.itemProvider
+      loadObjectOfClass:UIImage.class
+      completionHandler:^(id image, NSError *error) {
+        if (!image) {
+          [self emit:@"notice" value:@"图片读取失败"];
+          return;
+        }
+        UIImage *img = image;
+        CGSize size = img.size;
+        CGFloat scale = MIN(1, 1024 / MAX(size.width, size.height));
+        size = CGSizeMake(size.width * scale, size.height * scale);
+        UIGraphicsImageRendererFormat *format =
+            [UIGraphicsImageRendererFormat defaultFormat];
+        format.scale = 1;
+        UIGraphicsImageRenderer *renderer =
+            [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+        NSData *data = [renderer
+            JPEGDataWithCompressionQuality:.76
+                                   actions:^(
+                                       UIGraphicsImageRendererContext *ctx) {
+                                     [img drawInRect:(CGRect){CGPointZero,
+                                                              size}];
+                                   }];
+        [self emit:@"photo" value:[data base64EncodedStringWithOptions:0]];
+      }];
 }
 - (void)URLSession:(NSURLSession *)s
                           task:(NSURLSessionTask *)t
@@ -68,12 +84,11 @@
              completionHandler:(void (^)(NSURLRequest *))completion {
   completion(nil);
 }
+
 - (void)emit:(NSString *)kind value:(id)value {
-  [web callAsyncJavaScript:@"window.receive(kind,value)"
-                 arguments:@{@"kind" : kind, @"value" : value ?: @""}
-                   inFrame:nil
-            inContentWorld:WKContentWorld.pageWorld
-         completionHandler:nil];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self->channel invokeMethod:kind arguments:value];
+  });
 }
 - (NSDictionary *)keyQuery {
   return @{
@@ -300,11 +315,37 @@
                      }
                    }];
 }
-- (void)userContentController:(WKUserContentController *)u
-      didReceiveScriptMessage:(WKScriptMessage *)m {
-  if (!m.frameInfo.mainFrame)
+
+- (void)handle:(NSDictionary *)p {
+  NSString *action = p[@"action"];
+  if ([action isEqual:@"photo"]) {
+    PHPickerConfiguration *config = [PHPickerConfiguration new];
+    config.filter = PHPickerFilter.imagesFilter;
+    PHPickerViewController *picker =
+        [[PHPickerViewController alloc] initWithConfiguration:config];
+    picker.delegate = self;
+    [self.window.rootViewController presentViewController:picker
+                                                 animated:YES
+                                               completion:nil];
     return;
-  NSDictionary *p = m.body;
+  }
+  if ([action isEqual:@"persist"]) {
+    NSData *data = [p[@"json"] dataUsingEncoding:NSUTF8StringEncoding];
+    if (![data writeToFile:self.path
+                   options:NSDataWritingAtomic |
+                           NSDataWritingFileProtectionComplete
+                     error:nil])
+      [self emit:@"notice" value:@"本地保存失败"];
+    return;
+  }
+  if ([action isEqual:@"restore"]) {
+    [self emit:@"history"
+         value:[NSString stringWithContentsOfFile:self.path
+                                         encoding:NSUTF8StringEncoding
+                                            error:nil]
+                   ?: @"{}"];
+    return;
+  }
   NSString *a = p[@"action"];
   if ([a isEqual:@"load"]) {
     NSMutableDictionary *c = self.credentials.mutableCopy;
@@ -345,20 +386,3 @@
   }
 }
 @end
-@interface App : UIResponder <UIApplicationDelegate>
-@property(nonatomic, strong) UIWindow *window;
-@end
-@implementation App
-- (BOOL)application:(UIApplication *)a
-    didFinishLaunchingWithOptions:(NSDictionary *)options {
-  self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-  self.window.rootViewController = [Pocket new];
-  [self.window makeKeyAndVisible];
-  return YES;
-}
-@end
-int main(int argc, char **argv) {
-  @autoreleasepool {
-    return UIApplicationMain(argc, argv, nil, NSStringFromClass(App.class));
-  }
-}

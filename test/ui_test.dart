@@ -1,0 +1,98 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pocket/main.dart';
+
+void main() {
+  testWidgets('Phone layout, offline chat, settings, streaming and voice', (
+    t,
+  ) async {
+    final messages = <Map>[];
+    const channel = MethodChannel('pocket');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      messages.add(call.arguments);
+      return null;
+    });
+    Future<void> native(String key, dynamic value) async {
+      await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'pocket',
+        const StandardMethodCodec().encodeMethodCall(MethodCall(key, value)),
+        (_) {},
+      );
+      await t.pump();
+    }
+
+    final file = File('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc');
+    if (file.existsSync()) {
+      final loader = FontLoader('Ahem')
+        ..addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+      await loader.load();
+    }
+    final key = GlobalKey();
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(393, 852);
+    t.view.padding = const FakeViewPadding(top: 50, bottom: 34);
+    await t.pumpWidget(RepaintBoundary(key: key, child: const Pocket()));
+    Future<void> snap(String name) async {
+      await t.pump(const Duration(milliseconds: 500));
+      await t.runAsync(() async {
+        final boundary =
+            key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final img = await boundary.toImage(pixelRatio: 2);
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        File('build/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+      });
+    }
+
+    await t.runAsync(() async {
+      await precacheImage(
+        const AssetImage('assets/aurora.png'),
+        key.currentContext!,
+      );
+    });
+    await t.pump();
+    await snap('Home');
+    for (final size in [
+      const Size(320, 568),
+      const Size(375, 667),
+      const Size(430, 932),
+      const Size(393, 852),
+    ]) {
+      t.view.physicalSize = size;
+      await t.pump();
+      expect(t.takeException(), isNull);
+    }
+    await t.tap(find.text('睡前电台'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 650));
+    await snap('Chat');
+    expect(find.textContaining('月亮下班'), findsOneWidget);
+    await t.tap(find.text('设置'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('保存连接'), findsOneWidget);
+    await t.tap(find.byIcon(Icons.close).first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    await native('config', {'model': 'test'});
+    await t.tap(find.byTooltip('语音对话'));
+    await t.pump();
+    await t.tap(find.byIcon(Icons.mic_rounded));
+    await t.pump();
+    await native('dictation', '你好');
+    await t.tap(find.byIcon(Icons.arrow_upward));
+    await t.pump();
+    expect(messages.last['action'], 'chat');
+    await native('delta', '很高兴');
+    await native('answer', '很高兴听见你的声音。');
+    await snap('Voice');
+    expect(messages.last['action'], 'speak');
+    await t.pumpWidget(const SizedBox());
+  });
+}

@@ -1,15 +1,65 @@
-<!doctype html><html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'none'">
-<link rel="stylesheet" href="style.css"><title>小趴菜</title></head>
-<body><div id="app">
-<header><button data-i="menu" id="menu" aria-label="历史会话"></button><div id="brand">小趴菜 <small id="status"></small></div><button data-i="new" id="fresh" aria-label="新对话"></button></header>
-<main id="feed"></main>
-<footer>
-<div id="preview" hidden></div>
-<div id="compose"><button id="plus" data-i="plus" aria-label="附件"></button><textarea id="input" placeholder="和小趴菜说点什么…" rows="1"></textarea><button id="mic" data-i="mic" aria-label="听写"></button><button id="send" data-i="wave" aria-label="发送或语音输入"></button></div>
-<nav><button id="home" class="active" data-i="chat">聊天</button><button id="kit" data-i="grid">灵感</button><button id="prefs" data-i="settings">设置</button></nav>
-</footer>
-<div id="shade" hidden></div><aside id="panel" hidden></aside><div id="toast" hidden></div>
-<input type="file" id="photo" accept="image/*" hidden>
-</div><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'none'"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <title>小趴菜</title>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <button data-i="menu" id="menu" aria-label="历史会话"></button
+        ><button
+          id="brand"
+          style="width: auto; height: auto; background: none; border: 0"
+          aria-label="打开语音对话"
+        >
+          <span>小趴菜<small id="status"></small></span></button
+        ><button data-i="new" id="fresh" aria-label="新对话"></button>
+      </header>
+      <main id="feed"></main>
+      <footer>
+        <div id="preview" hidden></div>
+        <div id="compose">
+          <button id="plus" data-i="plus" aria-label="附件"></button
+          ><textarea
+            id="input"
+            placeholder="和小趴菜说点什么…"
+            rows="1"
+          ></textarea
+          ><button id="mic" data-i="mic" aria-label="听写"></button
+          ><button id="send" data-i="wave" aria-label="发送或语音输入"></button>
+        </div>
+        <nav>
+          <button id="home" class="active" data-i="chat">聊天</button
+          ><button id="kit" data-i="grid">灵感</button
+          ><button id="prefs" data-i="settings">设置</button>
+        </nav>
+      </footer>
+      <section id="dial" hidden>
+        <div><b>小趴菜 · 语音对话</b><small id="voiceState"></small></div>
+        <div class="orb"><img src="bean.svg" /></div>
+        <div id="transcript"></div>
+        <div id="bars"></div>
+        <div class="controls">
+          <button id="discard" data-i="refresh" aria-label="取消本轮"></button
+          ><button id="talk" aria-label="开始或发送"></button
+          ><button id="hang" data-i="phone" aria-label="挂断"></button>
+        </div>
+      </section>
+      <div id="shade" hidden></div>
+      <aside id="panel" hidden></aside>
+      <div id="toast" hidden></div>
+      <input type="file" id="photo" accept="image/*" hidden />
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

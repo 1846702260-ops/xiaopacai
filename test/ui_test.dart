@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,9 +29,12 @@ void main() {
 
     final file = File('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc');
     if (file.existsSync()) {
-      final loader = FontLoader('Ahem')
+      final loader = FontLoader('Roboto')
         ..addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
       await loader.load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
     }
     final key = GlobalKey();
     t.view.devicePixelRatio = 1;
@@ -58,6 +60,11 @@ void main() {
     });
     await t.pump();
     await snap('Home');
+    t.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await t.pump();
+    expect(t.takeException(), isNull);
+    t.view.resetViewInsets();
+    await t.pump();
     for (final size in [
       const Size(320, 568),
       const Size(375, 667),
@@ -65,6 +72,8 @@ void main() {
       const Size(393, 852),
     ]) {
       t.view.physicalSize = size;
+      await t.pump();
+      await snap("size${size.width}");
       await t.pump();
       expect(t.takeException(), isNull);
     }

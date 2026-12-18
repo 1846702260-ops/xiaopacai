@@ -386,34 +386,39 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
           scaffold.currentState?.openDrawer();
         }, label: '会话记录'),
         Expanded(
-          child: GestureDetector(
-            onTap: settings,
-            child: Column(
-              children: [
-                Text('小趴菜', style: style(18, Colors.white, FontWeight.w600)),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.circle, size: 6, color: lime),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        online ? config['model'] : '离线体验',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: style(11, Colors.white70),
+          child: items.isEmpty && MediaQuery.sizeOf(context).height < 610
+              ? const SizedBox()
+              : GestureDetector(
+                  onTap: settings,
+                  child: Column(
+                    children: [
+                      Text(
+                        '小趴菜',
+                        style: style(18, Colors.white, FontWeight.w600),
                       ),
-                    ),
-                    const Icon(
-                      Icons.keyboard_arrow_down,
-                      size: 14,
-                      color: Colors.white60,
-                    ),
-                  ],
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.circle, size: 6, color: lime),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              online ? config['model'] : '离线体验',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: style(11, Colors.white70),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.keyboard_arrow_down,
+                            size: 14,
+                            color: Colors.white60,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
         ),
         round(Icons.edit_square, () => open(), label: '新对话'),
       ],
@@ -422,6 +427,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   Widget home() => LayoutBuilder(
     builder: (context, box) {
       final h = box.maxHeight;
+      final compact = MediaQuery.sizeOf(context).height < 740;
       final hour = DateTime.now().hour;
       final greeting = hour < 5
           ? '夜深了'
@@ -436,7 +442,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 21),
         child: Column(
           children: [
-            SizedBox(height: math.max(85, h - 274)),
+            SizedBox(height: math.max(50, h - (compact ? 171 : 274))),
             GestureDetector(
               onTap: () {
                 HapticFeedback.selectionClick();
@@ -444,7 +450,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
               },
               child: Text.rich(
                 TextSpan(
-                  style: style(26, Colors.white, FontWeight.w600),
+                  style: style(
+                    compact ? 22 : 26,
+                    Colors.white,
+                    FontWeight.w600,
+                  ),
                   children: [
                     TextSpan(text: '$greeting，'),
                     const TextSpan(
@@ -455,9 +465,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            Text('今天想聊点什么？我在听。', style: style(14, muted)),
-            const SizedBox(height: 14),
+            if (!compact) ...[
+              const SizedBox(height: 8),
+              Text('今天想聊点什么？我在听。', style: style(14, muted)),
+              const SizedBox(height: 14),
+            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1053,6 +1065,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
           children: [
             Text('小趴菜 · 语音对话', style: style(18, Colors.white, FontWeight.w600)),
             const Spacer(flex: 3),
+            if (recording || busy || speaking >= 0) const VoicePulse(),
             Text(caption, style: style(14, lime)),
             gap,
             Expanded(
@@ -1122,6 +1135,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
           final hero = items.isEmpty || voice;
           final height = voice
               ? b.maxHeight * .69
+              : b.maxHeight < 740
+              ? math.max(
+                  260.0,
+                  b.maxHeight - MediaQuery.paddingOf(context).bottom - 277,
+                )
               : math.max(300.0, b.maxHeight + top - 371);
           return Stack(
             children: [

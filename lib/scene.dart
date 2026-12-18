@@ -80,7 +80,9 @@ class _AuroraState extends State<Aurora> with SingleTickerProviderStateMixin {
         Image.asset(
           art,
           fit: BoxFit.cover,
-          alignment: const Alignment(0, -.36),
+          alignment: MediaQuery.sizeOf(context).height < 740
+              ? const Alignment(0, -.55)
+              : const Alignment(0, -.36),
         ),
         CustomPaint(painter: Fireflies(anim)),
         const DecoratedBox(
@@ -132,6 +134,7 @@ class Mood extends StatelessWidget {
   const Mood(this.title, this.sub, this.n, this.tap, {super.key});
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).height < 740;
     final tint = [
       lime,
       const Color(0xffc4b8ff),
@@ -143,7 +146,7 @@ class Mood extends StatelessWidget {
       child: GestureDetector(
         onTap: tap,
         child: Container(
-          height: 123,
+          height: compact ? 85 : 123,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             border: Border.all(color: rim),
@@ -191,7 +194,7 @@ class Mood extends StatelessWidget {
                       title,
                       style: style(16, Colors.white, FontWeight.w600),
                     ),
-                    Text(sub, style: style(12, Colors.white70)),
+                    if (!compact) Text(sub, style: style(12, Colors.white70)),
                   ],
                 ),
               ),
@@ -230,4 +233,51 @@ class Silk extends CustomPainter {
 
   @override
   bool shouldRepaint(Silk old) => index != old.index;
+}
+
+class VoicePulse extends StatefulWidget {
+  const VoicePulse({super.key});
+  @override
+  State<VoicePulse> createState() => _VoicePulseState();
+}
+
+class _VoicePulseState extends State<VoicePulse>
+    with SingleTickerProviderStateMixin {
+  late final pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  )..repeat();
+  @override
+  void dispose() {
+    pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 34,
+    child: AnimatedBuilder(
+      animation: pulse,
+      builder: (context, _) {
+        final phase = MediaQuery.disableAnimationsOf(context)
+            ? 0
+            : pulse.value * math.pi * 2;
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(21, (i) {
+            final a = math.sin(math.pi * i / 20);
+            return Container(
+              width: 3,
+              margin: const EdgeInsets.symmetric(horizontal: 1.7),
+              height: 4 + 22 * a * (.58 + .42 * math.sin(phase + i * .82)),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(3),
+                color: lime.withValues(alpha: .32 + .68 * a),
+              ),
+            );
+          }),
+        );
+      },
+    ),
+  );
 }

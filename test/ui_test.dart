@@ -16,6 +16,20 @@ void main() {
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
       call,
     ) async {
+      if (call.method == 'recents') {
+        return [
+          for (final (i, path) in [
+            'assets/aurora.png',
+            'build/Home.png',
+            'assets/aurora.png',
+          ].indexed)
+            {
+              'id': 'asset-$i',
+              'duration': i == 1 ? 6.0 : 0.0,
+              'thumb': File(path).readAsBytesSync(),
+            },
+        ];
+      }
       messages.add(call.arguments);
       if (call.method == 'saveProfile') return 'ok';
       return null;
@@ -41,6 +55,7 @@ void main() {
     final key = GlobalKey();
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(393, 852);
+    t.view.viewPadding = const FakeViewPadding(top: 50, bottom: 34);
     t.view.padding = const FakeViewPadding(top: 50, bottom: 34);
     await t.pumpWidget(
       RepaintBoundary(
@@ -73,6 +88,80 @@ void main() {
     });
     await t.pump();
     await snap('Home');
+    Future<void> press(Finder finder) async {
+      await t.tap(finder);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+    }
+
+    final field = find.byKey(const ValueKey('chat-field'));
+    final start = t.getCenter(field);
+    await press(find.byTooltip('会话记录'));
+    expect(t.getCenter(field).dx - start.dx, closeTo(393 * .81, 1));
+    await snap('Drawer');
+    await t.dragFrom(const Offset(360, 410), const Offset(-270, 0));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(t.getCenter(field), start);
+    await t.dragFrom(const Offset(3, 410), const Offset(260, 0));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(t.getCenter(field).dx - start.dx, closeTo(393 * .81, 1));
+    await press(find.text('动态').first);
+    expect(find.byKey(const ValueKey('chat-field')), findsNothing);
+    await press(find.byTooltip('聊天'));
+    await press(find.byTooltip('添加附件'));
+    expect(find.text('添加文件'), findsOneWidget);
+    expect(find.text('添加视频'), findsOneWidget);
+    expect(find.text('模型与连接'), findsNothing);
+    await t.runAsync(() async {
+      await precacheImage(
+        MemoryImage(File('assets/aurora.png').readAsBytesSync()),
+        key.currentContext!,
+      );
+    });
+    await snap('Attachments');
+    await press(find.text('0:06'));
+    expect(messages.last, {'action': 'recent', 'id': 'asset-1'});
+    await press(find.byTooltip('添加附件'));
+    await press(find.text('添加视频'));
+    expect(messages.last['action'], 'video');
+    for (final entry in {
+      '拍照': 'camera',
+      '查看全部': 'photo',
+      '添加文件': 'file',
+    }.entries) {
+      await press(find.byTooltip('添加附件'));
+      await press(find.text(entry.key).last);
+      expect(messages.last['action'], entry.value);
+    }
+    await native('file', '笔记.md\n今天去看海');
+    expect(find.textContaining('今天去看海'), findsOneWidget);
+    await native(
+      'photo',
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    await press(find.byTooltip('切换模型'));
+    expect(find.textContaining('视觉'), findsOneWidget);
+    await press(find.byIcon(Icons.close).last);
+    final profiles = [
+      {'id': '1', 'model': 'mini', 'url': 'https://one.example/v1'},
+      {'id': '2', 'model': 'large', 'url': 'https://two.example/v1'},
+    ];
+    await native('config', {...profiles.first, 'profiles': profiles});
+    await press(find.byTooltip('切换模型'));
+    await snap('QuickModels');
+    await press(find.text('large'));
+    expect(messages.last, {'action': 'activate', 'id': '2'});
+    await native('saved', true);
+    await native('config', {...profiles.last, 'profiles': profiles});
+    expect(find.textContaining('今天去看海'), findsOneWidget);
+    expect(find.byIcon(Icons.close), findsOneWidget);
+    await press(find.byIcon(Icons.close));
+    await t.enterText(field, '');
+    await native('config', {});
+    await t.pump(const Duration(seconds: 5));
+    await t.pump(const Duration(seconds: 1));
     await t.tap(find.byType(Sprout).first);
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
@@ -130,8 +219,19 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('API Key')), 'example-token');
     await t.pump(const Duration(seconds: 1));
     await t.pump();
-    await tap(find.text('选择模型 · 2'));
+    await tap(find.text('获取模型'));
+    expect(find.text('gpt-4.1-mini'), findsOneWidget);
+    expect(find.text('gpt-5-mini'), findsOneWidget);
+    await snap('AvailableModels');
     await tap(find.text('gpt-5-mini'));
+    expect(
+      t
+          .widget<ListTile>(find.byKey(const ValueKey('route-gpt-5-mini')))
+          .selected,
+      isTrue,
+    );
+    await t.ensureVisible(find.text('高'));
+    await t.pump();
     expect(find.text('测试模型'), findsOneWidget);
     await tap(find.text('高'));
     await snap('Model');

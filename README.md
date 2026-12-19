@@ -1,8 +1,16 @@
-# 小趴菜 v2.3.0 · Hermes Agent for iPhone
+# 小趴菜 v2.3.1 · Hermes Agent for iPhone
 
-[下载小趴菜_v2.3.0.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.3.0.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
+[下载小趴菜_v2.3.1.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.3.1.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
 
 Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证书与描述文件签名，确保签名工具同时处理 App.framework 和 Flutter.framework。升级建议保持原签名团队和包名。旧版通用模型配置可继续使用，点宠物下方的名字即可管理多个连接。
+
+## 聊天快捷操作
+
+右滑或轻点左上角打开抽屉，左滑或轻点露出的页面关闭。输入框「＋」打开附件面板，可拍照、选相册图片、复用最近发送的图片、导入文本文件或从视频等距提取四帧拼图。轻点「显示最近照片和视频」授权预览近期缩略图，可仅开放部分照片。未授权时仍可通过「查看全部」使用系统选择器。每次可附一张图片，发送前可以移除。视频在设备上处理，原片与声音不会发给模型。
+
+麦克风左边的叠层图标用于切换已保存的模型，选中项带勾。切换会新建对话并保留待发内容。离线时也能先选图片，发送前需接入支持图片的模型。
+
+<p><img src="docs/Drawer.png" width="31%" alt="推移抽屉"> <img src="docs/Attachments.png" width="31%" alt="附件面板"> <img src="docs/QuickModels.png" width="31%" alt="模型切换"></p>
 
 ## 五个页面
 
@@ -25,11 +33,11 @@ Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证
 
 1. 点宠物下方的名字，或打开「资源库 → 模型与连接」。选择 OpenAI、DeepSeek、阿里云、Google、OpenRouter、月之暗面、硅基流动、智谱 AI 或自定义兼容接口。
 2. 核对 HTTPS 地址，输入自己的 API Key。停顿约一秒后会向上方服务商发送密钥查询模型列表。查询不附带聊天记录。请仅向可信服务填写密钥。
-3. 点「选择模型」搜索模型 ID。服务商返回的列表可能包含语音、嵌入等非聊天模型，也可能不提供列表。可直接手填已知的聊天模型 ID。
+3. 点「获取模型」后直接展示服务商返回的型号。点击一行勾选并自动填入模型 ID，超过四项时点「搜索全部」查找其他型号。服务商返回的列表可能包含语音、嵌入等非聊天模型，也可能不提供列表。可直接手填已知的聊天模型 ID。
 4. 按需调整思考强度。默认沿用服务端设置。点「测试模型」会发送一句简短请求，可能产生费用。确认回复后点「保存并使用」。切换连接会新建对话。
 5. 进入已保存连接右侧的菜单可修改、重新测试或移除。遇到钥匙串权限错误，请核对自签团队和应用标识。更换服务地址时请重新填写密钥。
 
-<p><img src="docs/Models.png" width="31%" alt="服务商"> <img src="docs/Model.png" width="31%" alt="添加连接"> <img src="docs/Settings.png" width="31%" alt="设置"></p>
+<p><img src="docs/Models.png" width="31%" alt="服务商"> <img src="docs/Model.png" width="31%" alt="添加连接"> <img src="docs/AvailableModels.png" width="31%" alt="可选型号"></p>
 
 ## 连接到自己的 Hermes
 

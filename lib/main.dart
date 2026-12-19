@@ -97,11 +97,107 @@ class Studio extends StatefulWidget {
   State<Studio> createState() => _StudioState();
 }
 
-class _StudioState extends State<Studio> with WidgetsBindingObserver {
+class _StudioState extends State<Studio>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const platform = MethodChannel('pocket');
   final composerFocus = FocusNode();
   final input = TextEditingController(), scroll = ScrollController();
-  final scaffold = GlobalKey<ScaffoldState>();
+  late final menu = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 285),
+  );
+  void openMenu() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    query = '';
+    menu.animateTo(1, curve: Curves.easeOutCubic);
+  }
+
+  void closeMenu() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    menu.animateBack(0, curve: Curves.easeOutCubic);
+  }
+
+  Widget pushMenu(Widget page) {
+    final width = math.min(358.0, MediaQuery.sizeOf(context).width * .81);
+    void settle(DragEndDetails end) {
+      final speed = end.velocity.pixelsPerSecond.dx;
+      if (speed.abs() > 320 ? speed > 0 : menu.value > .48) {
+        menu.animateTo(1, curve: Curves.easeOutCubic);
+      } else {
+        closeMenu();
+      }
+    }
+
+    return AnimatedBuilder(
+      animation: menu,
+      child: page,
+      builder: (_, child) {
+        final t = menu.value;
+        return PopScope(
+          canPop: t == 0,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped && t > 0) closeMenu();
+          },
+          child: GestureDetector(
+            onHorizontalDragStart: voice
+                ? null
+                : (_) {
+                    menu.stop();
+                    if (menu.value == 0) query = '';
+                    FocusManager.instance.primaryFocus?.unfocus();
+                  },
+            onHorizontalDragUpdate: voice
+                ? null
+                : (d) => menu.value += d.delta.dx / width,
+            onHorizontalDragEnd: voice ? null : settle,
+            onHorizontalDragCancel: voice
+                ? null
+                : () {
+                    if (!menu.isAnimating && menu.value > 0 && menu.value < 1)
+                      closeMenu();
+                  },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (t > 0)
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: (t - 1) * width,
+                    width: width,
+                    child: drawer(),
+                  ),
+                Transform.translate(
+                  key: const ValueKey('pushed-page'),
+                  offset: Offset(t * width, 0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(30 * t),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ExcludeSemantics(
+                          excluding: t > 0,
+                          child: IgnorePointer(ignoring: t > 0, child: child),
+                        ),
+                        if (t > 0)
+                          GestureDetector(
+                            onTap: closeMenu,
+                            child: ColoredBox(
+                              color: Colors.black.withValues(alpha: .35 * t),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   List<dynamic> history = [];
   Data current = {'items': []}, config = {};
   List get items => current['items'];
@@ -180,6 +276,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     platform.setMethodCallHandler(null);
     draftTimer?.cancel();
+    menu.dispose();
     composerFocus.dispose();
     input.dispose();
     scroll.dispose();
@@ -262,7 +359,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       case 'saved':
         saving = false;
         if (v == true) {
-          open();
+          newModelChat();
           call('load');
           notice('模型配置已更新');
         } else {
@@ -458,7 +555,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     var text = prompt ?? input.text.trim();
     if (text.isEmpty && photo.isEmpty) return;
     if (photo.isNotEmpty && !online) {
-      models();
+      chooseModel();
       return;
     }
     if (replyQuote.isNotEmpty) {
@@ -748,15 +845,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: busy
-                        ? null
-                        : () {
-                            if (online) {
-                              attachments();
-                            } else {
-                              models();
-                            }
-                          },
+                    tooltip: '添加附件',
+                    constraints: const BoxConstraints.tightFor(
+                      width: 40,
+                      height: 44,
+                    ),
+                    onPressed: busy || recording ? null : attachments,
                     icon: const Icon(Icons.add_rounded, size: 27),
                   ),
                   Expanded(
@@ -789,6 +883,25 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                   ),
                   if (!busy && !recording)
                     IconButton(
+                      tooltip: '切换模型',
+                      constraints: const BoxConstraints.tightFor(
+                        width: 40,
+                        height: 44,
+                      ),
+                      onPressed: chooseModel,
+                      icon: Icon(
+                        Icons.layers_outlined,
+                        color: online ? lime : Colors.white70,
+                        size: 21,
+                      ),
+                    ),
+                  if (!busy && !recording)
+                    IconButton(
+                      tooltip: '语音输入',
+                      constraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 44,
+                      ),
                       onPressed: mic,
                       icon: const Icon(
                         Icons.mic_none_rounded,
@@ -853,7 +966,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                   IconButton(
                     tooltip: '设置',
                     onPressed: () {
-                      Navigator.pop(context);
+                      closeMenu();
                       settings();
                     },
                     icon: const Icon(Icons.settings_outlined),
@@ -883,7 +996,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                           leading: Icon(symbols[i]),
                           title: Text(sections[i]),
                           onTap: () {
-                            Navigator.pop(context);
+                            closeMenu();
                             jump(i);
                           },
                         ),
@@ -891,7 +1004,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                         leading: const Icon(Icons.hub_outlined),
                         title: const Text('模型与连接'),
                         onTap: () {
-                          Navigator.pop(context);
+                          closeMenu();
                           models();
                         },
                       ),
@@ -918,7 +1031,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                             overflow: TextOverflow.ellipsis,
                           ),
                           onTap: () {
-                            Navigator.pop(context);
+                            closeMenu();
                             open(c);
                           },
                           trailing: PopupMenuButton<String>(
@@ -952,7 +1065,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
               ),
               FilledButton.icon(
                 onPressed: () {
-                  Navigator.pop(context);
+                  closeMenu();
                   open();
                 },
                 icon: const Icon(Icons.add),
@@ -983,7 +1096,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         ),
       ) ??
       false;
-  Future<void> sheet(String title, WidgetBuilder builder) {
+  Future<void> sheet(
+    String title,
+    WidgetBuilder builder, {
+    WidgetBuilder? trailing,
+  }) {
     stopMic();
     FocusScope.of(context).unfocus();
     return showModalBottomSheet<void>(
@@ -1005,11 +1122,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(title, style: style(24, Colors.white, FontWeight.w600)),
-                IconButton(
-                  onPressed: () => Navigator.pop(c),
-                  icon: const Icon(Icons.close),
-                ),
+                Text(title, style: style(22, Colors.white, FontWeight.w600)),
+                trailing?.call(c) ??
+                    IconButton(
+                      onPressed: () => Navigator.pop(c),
+                      icon: const Icon(Icons.close),
+                    ),
               ],
             ),
             gap,
@@ -1160,157 +1278,176 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final keys = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
-      key: scaffold,
-      drawer: voice ? null : drawer(),
-      body: LayoutBuilder(
-        builder: (context, b) {
-          final voiceHeight = b.maxHeight * .67;
-          if (voice)
+      body: pushMenu(
+        LayoutBuilder(
+          builder: (context, b) {
+            final voiceHeight = b.maxHeight * .67;
+            if (voice)
+              return Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: voiceHeight,
+                    child: const Aurora(),
+                  ),
+                  voiceView(),
+                  Positioned(
+                    top: MediaQuery.paddingOf(context).top + 65,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: pet(math.min(b.maxWidth * .61, b.maxHeight * .33)),
+                    ),
+                  ),
+                ],
+              );
             return Stack(
+              fit: StackFit.expand,
               children: [
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: voiceHeight,
-                  child: const Aurora(),
+                ColoredBox(
+                  color: [
+                    ink,
+                    Colors.black,
+                    const Color(0xff0d0c19),
+                    const Color(0xff101722),
+                  ][backdrop],
                 ),
-                voiceView(),
+                if (backdrop != 1)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: math.max(
+                      310,
+                      MediaQuery.sizeOf(context).height * .65,
+                    ),
+                    child: Opacity(
+                      opacity:
+                          haze *
+                          (section == 0 && items.isEmpty
+                              ? .88
+                              : section == 0
+                              ? .12
+                              : .34),
+                      child: backdrop > 1
+                          ? DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: RadialGradient(
+                                  center: const Alignment(.5, -.46),
+                                  radius: .9,
+                                  colors: [
+                                    backdrop == 2
+                                        ? const Color(0xff8a5ac9)
+                                        : const Color(0xff2287ad),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
+                            )
+                          : motion
+                          ? const Aurora()
+                          : Image.asset(art, fit: BoxFit.cover),
+                    ),
+                  ),
+                if (section == 0)
+                  (items.isEmpty ? landing() : conversation())
+                else if (section == 1)
+                  activityPage()
+                else if (section == 2)
+                  inspiration()
+                else if (section == 3)
+                  tasks()
+                else
+                  libraryPage(),
+                if (section == 0 &&
+                    items.isNotEmpty &&
+                    upwards &&
+                    b.maxHeight > chatEnd + 130)
+                  Positioned(
+                    bottom: chatEnd,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: frost(
+                        IconButton(
+                          tooltip: '回到最新消息',
+                          onPressed: bottom,
+                          icon: const Icon(
+                            Icons.arrow_downward_rounded,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Positioned(top: 0, left: 0, right: 0, child: toolbar()),
+                if (!keys)
+                  const Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 44,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, Color(0xbf090e10)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
-                  top: MediaQuery.paddingOf(context).top + 65,
+                  key: const ValueKey('persistent-composer'),
+                  bottom: 0,
                   left: 0,
                   right: 0,
-                  child: Center(
-                    child: pet(math.min(b.maxWidth * .61, b.maxHeight * .33)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (section == 0 &&
+                          isAgent &&
+                          bound &&
+                          (busy || run != null))
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: b.maxHeight * .39,
+                          ),
+                          child: SingleChildScrollView(child: taskBar()),
+                        ),
+                      if (section == 0)
+                        KeyedSubtree(
+                          key: const ValueKey('editor'),
+                          child: compose(),
+                        ),
+                      SizedBox(
+                        height: footer,
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topCenter,
+                            minHeight: 69,
+                            maxHeight: 69,
+                            child: IgnorePointer(
+                              ignoring: keys,
+                              child: Opacity(
+                                opacity: (footer / 69).clamp(0, 1),
+                                child: dock(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             );
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(
-                color: [
-                  ink,
-                  Colors.black,
-                  const Color(0xff0d0c19),
-                  const Color(0xff101722),
-                ][backdrop],
-              ),
-              if (backdrop != 1)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: math.max(310, b.maxHeight * .65),
-                  child: Opacity(
-                    opacity:
-                        haze *
-                        (section == 0 && items.isEmpty
-                            ? .88
-                            : section == 0
-                            ? .12
-                            : .34),
-                    child: backdrop > 1
-                        ? DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: RadialGradient(
-                                center: const Alignment(.5, -.46),
-                                radius: .9,
-                                colors: [
-                                  backdrop == 2
-                                      ? const Color(0xff8a5ac9)
-                                      : const Color(0xff2287ad),
-                                  Colors.transparent,
-                                ],
-                              ),
-                            ),
-                          )
-                        : motion
-                        ? const Aurora()
-                        : Image.asset(art, fit: BoxFit.cover),
-                  ),
-                ),
-              if (section == 0)
-                (items.isEmpty ? landing() : conversation())
-              else if (section == 1)
-                activityPage()
-              else if (section == 2)
-                inspiration()
-              else if (section == 3)
-                tasks()
-              else
-                libraryPage(),
-              if (section == 0 &&
-                  items.isNotEmpty &&
-                  upwards &&
-                  b.maxHeight > chatEnd + 130)
-                Positioned(
-                  bottom: chatEnd,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: frost(
-                      IconButton(
-                        tooltip: '回到最新消息',
-                        onPressed: bottom,
-                        icon: const Icon(
-                          Icons.arrow_downward_rounded,
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Positioned(top: 0, left: 0, right: 0, child: toolbar()),
-              if (!keys)
-                const Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 44,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Color(0xbf090e10)],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Positioned(
-                key: const ValueKey('persistent-composer'),
-                bottom: keys ? 0 : MediaQuery.paddingOf(context).bottom,
-                left: 0,
-                right: 0,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (section == 0 &&
-                        isAgent &&
-                        bound &&
-                        (busy || run != null))
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: b.maxHeight * .39,
-                        ),
-                        child: SingleChildScrollView(child: taskBar()),
-                      ),
-                    if (section == 0)
-                      KeyedSubtree(
-                        key: const ValueKey('editor'),
-                        child: compose(),
-                      ),
-                    if (!keys) dock(),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
+          },
+        ),
       ),
     );
   }

@@ -150,6 +150,47 @@ extension Profiles on _StudioState {
       },
     ),
   );
+  void newModelChat() {
+    final draft = input.value;
+    final image = photo;
+    final quote = replyQuote;
+    open();
+    input.value = draft;
+    photo = image;
+    replyQuote = quote;
+    refresh();
+  }
+
+  void chooseModel() {
+    if (busy || saving) return;
+    sheet(
+      '切换模型',
+      (c) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            profiles.isEmpty
+                ? (photo.isEmpty
+                      ? '当前为离线体验，添加连接后即可在这里切换。'
+                      : '发送图片需要支持视觉的模型，连接后可继续编辑。')
+                : '切换后新建对话，保留草稿和附件。',
+            style: style(14, muted),
+          ),
+          for (final p in profiles) profileTile(p, c),
+          gap,
+          FilledButton.tonalIcon(
+            onPressed: () {
+              Navigator.pop(c);
+              models();
+            },
+            icon: const Icon(Icons.add),
+            label: const Text('添加或管理模型'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void models() {
     if (busy || saving) {
       notice('请先结束当前操作');
@@ -247,6 +288,8 @@ extension Profiles on _StudioState {
             final ticket = ++generation;
             redraw(() {
               fetching = true;
+              routes = [];
+              reset();
               discovery = '正在获取模型…';
             });
             try {
@@ -256,12 +299,13 @@ extension Profiles on _StudioState {
               final ids = await widget.discovery(listUrl(url, agent), secret);
               if (!c.mounted || ticket != generation) return;
               routes = ids;
-              discovery = '已获取 ${ids.length} 个模型 · 选择后可测试对话';
+              discovery = '已获取 ${ids.length} 个模型 · 点选下方型号';
               if (!agent && model.isNotEmpty && !ids.contains(model)) {
                 discovery = '已获取 ${ids.length} 个模型 · 当前 ID 不在列表中，建议重新选择';
               }
               if (!agent && ids.length == 1 && model.isEmpty) {
                 model = ids.first;
+                discovery = '已选择 $model';
                 revision++;
               }
             } catch (e) {
@@ -280,6 +324,17 @@ extension Profiles on _StudioState {
             routes = [];
             filter = '';
             discovery = '';
+          }
+
+          void selectId(String id) {
+            FocusScope.of(c).unfocus();
+            redraw(() {
+              model = id;
+              revision++;
+              effort = 'auto';
+              discovery = '已选择 $id';
+              reset();
+            });
           }
 
           void choose() {
@@ -314,13 +369,7 @@ extension Profiles on _StudioState {
                                   selected: matches[i] == model,
                                   onTap: () {
                                     Navigator.pop(dialog);
-                                    if (c.mounted)
-                                      redraw(() {
-                                        model = matches[i];
-                                        revision++;
-                                        effort = 'auto';
-                                        reset();
-                                      });
+                                    if (c.mounted) selectId(matches[i]);
                                   },
                                 ),
                               ),
@@ -401,9 +450,7 @@ extension Profiles on _StudioState {
                     throw FormatException(result ?? '未能保存，请重试');
                   if (!mounted) return;
                   if (ctx.mounted) Navigator.pop(ctx);
-                  final draft = input.text;
-                  open();
-                  input.text = draft;
+                  newModelChat();
                   await call('load');
                   notice('已保存 · ${profileLabel(info)}');
                 } finally {
@@ -487,15 +534,20 @@ extension Profiles on _StudioState {
               Row(
                 children: [
                   TextButton.icon(
-                    onPressed: fetching || loading ? null : fetch,
+                    onPressed: fetching || loading
+                        ? null
+                        : () {
+                            FocusScope.of(c).unfocus();
+                            fetch();
+                          },
                     icon: const Icon(Icons.refresh, size: 18),
                     label: Text(fetching ? '获取中…' : '获取模型'),
                   ),
-                  if (routes.isNotEmpty)
+                  if (routes.length > 4)
                     Expanded(
                       child: OutlinedButton(
                         onPressed: loading ? null : choose,
-                        child: Text('选择模型 · ${routes.length}'),
+                        child: Text('搜索全部 · ${routes.length}'),
                       ),
                     ),
                 ],
@@ -511,10 +563,49 @@ extension Profiles on _StudioState {
                     ),
                   ),
                 ),
+              if (routes.isNotEmpty) ...[
+                Material(
+                  color: Colors.white.withValues(alpha: .055),
+                  borderRadius: BorderRadius.circular(18),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final id in routes.take(4))
+                        ListTile(
+                          key: ValueKey('route-$id'),
+                          dense: true,
+                          selected: id == model,
+                          selectedTileColor: lime.withValues(alpha: .10),
+                          leading: Icon(
+                            id == model
+                                ? Icons.check_circle_rounded
+                                : Icons.circle_outlined,
+                            size: 20,
+                            color: id == model ? lime : muted,
+                          ),
+                          title: Text(
+                            id,
+                            style: style(15, id == model ? lime : Colors.white),
+                          ),
+                          onTap: loading ? null : () => selectId(id),
+                        ),
+                      if (routes.length > 4)
+                        TextButton(
+                          onPressed: loading ? null : choose,
+                          child: Text('查看其余 ${routes.length - 4} 个型号'),
+                        ),
+                    ],
+                  ),
+                ),
+                gap,
+              ],
               field(
                 agent ? '网关模型（可选）' : '模型 ID',
                 model,
-                (v) => model = v,
+                (v) {
+                  model = v;
+                  if (routes.isNotEmpty) discovery = '已获取 ${routes.length} 个模型';
+                },
                 hint: agent ? '留空使用网关默认模型' : '从列表选择或手动输入',
               ),
               Text('思考强度', style: style(15, Colors.white, FontWeight.w600)),

@@ -93,11 +93,11 @@ void main() {
       }
       old.complete(['stale-a', 'stale-b']);
       await t.pump();
-      expect(find.text('选择模型 · 1'), findsOneWidget);
-      expect(find.text('active-model'), findsOneWidget);
+      expect(find.byKey(const ValueKey('route-active-model')), findsOneWidget);
+      expect(find.text('active-model'), findsNWidgets(2));
       await tap(find.text('保存并使用'));
       expect(find.text('模拟写入失败'), findsOneWidget);
-      expect(find.text('active-model'), findsOneWidget);
+      expect(find.text('active-model'), findsNWidgets(2));
       await tap(find.text('保存并使用'));
       expect(saves.length, 2);
       expect(saves.last['key'], 'new');

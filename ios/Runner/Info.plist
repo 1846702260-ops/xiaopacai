@@ -30,8 +30,10 @@
 	<string>拍照后可发送给所选模型</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>用于把你说的话转成聊天文字</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>选择聊天图片</string>
+	<string>在附件面板显示你允许访问的近期照片和视频，供你选择发送。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>使用系统语音识别听写普通话，音频可能由 Apple 处理</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

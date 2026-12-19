@@ -8,6 +8,7 @@ void main() {
     (t) async {
       t.view.physicalSize = const Size(375, 667);
       t.view.devicePixelRatio = 1;
+      t.view.viewPadding = const FakeViewPadding(bottom: 34);
       await t.pumpWidget(const Pocket());
       final field = find.byType(TextField).first;
       await t.tap(field);
@@ -23,6 +24,19 @@ void main() {
         expect(node.hasFocus, isTrue);
         expect(t.testTextInput.isVisible, isTrue);
         expect(t.getBottomLeft(field).dy, lessThanOrEqualTo(667 - height));
+      }
+      double last = 0;
+      for (final height in [290, 242, 160, 110, 92, 70, 41, 22, 6, 0]) {
+        t.view.viewInsets = FakeViewPadding(bottom: height.toDouble());
+        await t.pump();
+        final y = t.getBottomLeft(field).dy;
+        expect(
+          y,
+          greaterThanOrEqualTo(last),
+          reason: 'Keyboard height $height',
+        );
+        if (height < 92) expect(y, closeTo(last, .1));
+        last = y;
       }
       t.testTextInput.enterText('你好呀');
       await t.pump();

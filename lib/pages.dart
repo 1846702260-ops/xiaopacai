@@ -8,39 +8,34 @@ const symbols = [
   Icons.check_box_outlined,
   Icons.widgets_outlined,
 ];
-Widget frost(Widget child, {double radius = 30, bool flat = false}) =>
-    ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 11, sigmaY: 11),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
-            border: flat
-                ? null
-                : Border.all(color: const Color(0x38ffffff), width: .8),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: flat
-                  ? [const Color(0x90090e10), const Color(0x56090e10)]
-                  : [const Color(0x8a343a3c), const Color(0x99161a1d)],
-            ),
-          ),
-          child: child,
+Widget frost(Widget child, {double radius = 30}) => ClipRRect(
+  borderRadius: BorderRadius.circular(radius),
+  child: BackdropFilter(
+    filter: ImageFilter.blur(sigmaX: 11, sigmaY: 11),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: const Color(0x38ffffff), width: .8),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [const Color(0x8a343a3c), const Color(0x99161a1d)],
         ),
       ),
-    );
+      child: child,
+    ),
+  ),
+);
 
 extension Pages on _StudioState {
-  double get avatarSize => MediaQuery.viewInsetsOf(context).bottom > 0
-      ? math.min(petSize, 44)
-      : petSize;
+  double get keyboard => MediaQuery.viewInsetsOf(context).bottom;
+  double get footer =>
+      math.max(0, 69 + MediaQuery.viewPaddingOf(context).bottom - keyboard);
+  double get avatarSize =>
+      petSize - math.max(0.0, petSize - 44) * (keyboard / 240).clamp(0, 1);
   double get headerHeight => showPet ? avatarSize + 36 : 58;
   double get insetTop => MediaQuery.paddingOf(context).top + headerHeight + 6;
-  double get insetEnd => MediaQuery.viewInsetsOf(context).bottom > 0
-      ? 10
-      : MediaQuery.paddingOf(context).bottom + 86;
+  double get insetEnd => footer + 14;
   double get chatEnd =>
       insetEnd +
       86 +
@@ -123,8 +118,16 @@ extension Pages on _StudioState {
       radius: 36,
     ),
   );
-  Widget toolbar() => frost(
-    Padding(
+  Widget toolbar() => DecoratedBox(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xe0090e10), Color(0x9e090e10), Color(0x00090e10)],
+        stops: [0, .52, 1],
+      ),
+    ),
+    child: Padding(
       padding: EdgeInsets.fromLTRB(
         14,
         MediaQuery.paddingOf(context).top + 3,
@@ -144,7 +147,7 @@ extension Pages on _StudioState {
                   icon: const Icon(Icons.menu_rounded, size: 21),
                   onPressed: () {
                     query = '';
-                    scaffold.currentState?.openDrawer();
+                    openMenu();
                   },
                 ),
               ),
@@ -206,7 +209,7 @@ extension Pages on _StudioState {
                         if (v == 'share') shareChat();
                         if (v == 'history') {
                           query = '';
-                          scaffold.currentState?.openDrawer();
+                          openMenu();
                         }
                       },
                       itemBuilder: (_) => [
@@ -238,8 +241,6 @@ extension Pages on _StudioState {
         ),
       ),
     ),
-    radius: 0,
-    flat: true,
   );
   Widget surface(List<Widget> children, {String? id}) => ListView(
     key: PageStorageKey(id ?? (archiveOpen ? 'archive' : sections[section])),
@@ -1014,37 +1015,201 @@ extension Pages on _StudioState {
         if (m['image'] is String) m['image'] as String,
   ];
   void attachments() {
+    final recent = media.take(8).toList();
+    Future<List> loadMedia(bool request) async {
+      try {
+        return await _StudioState.platform.invokeListMethod('recents', {
+              'request': request,
+            }) ??
+            [];
+      } on PlatformException {
+        return [];
+      } on MissingPluginException {
+        return [];
+      }
+    }
+
+    var pending = loadMedia(false);
+    String duration(int seconds) =>
+        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     sheet(
-      '添加附件',
-      (c) => Column(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('从相册选择图片'),
-            onTap: () {
-              Navigator.pop(c);
-              call('photo');
-            },
+      '资源库',
+      (c) {
+        void pick(String action) {
+          Navigator.pop(c);
+          call(action);
+        }
+
+        Widget thumbnail(Map row) {
+          final seconds = (row['duration'] as num).round();
+          return Semantics(
+            label: seconds > 0 ? '视频 ${duration(seconds)}' : '照片',
+            button: true,
+            child: GestureDetector(
+              onTap: () {
+                Navigator.pop(c);
+                call('recent', {'id': row['id']});
+              },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(17),
+                child: SizedBox(
+                  width: 82,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.memory(row['thumb'], fit: BoxFit.cover),
+                      const Positioned(
+                        top: 5,
+                        right: 5,
+                        child: Icon(
+                          Icons.circle_outlined,
+                          color: Colors.white,
+                          shadows: [Shadow(blurRadius: 4)],
+                        ),
+                      ),
+                      if (seconds > 0)
+                        Positioned(
+                          bottom: 4,
+                          left: 6,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Text(duration(seconds), style: style(12)),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        Widget tile(String label, IconData icon, String action) => Material(
+          color: Colors.white10,
+          borderRadius: BorderRadius.circular(17),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => pick(action),
+            child: SizedBox(
+              width: 82,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 27),
+                  const SizedBox(height: 5),
+                  Text(label, style: style(12)),
+                ],
+              ),
+            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: const Text('导入文本文件'),
-            subtitle: const Text('TXT、Markdown、CSV、JSON · 最多 64 KB'),
-            onTap: () {
-              Navigator.pop(c);
-              call('file');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.collections_outlined),
-            title: const Text('从资源库选取'),
-            onTap: () {
-              Navigator.pop(c);
-              gallery = true;
-              jump(4);
-            },
-          ),
-        ],
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 82,
+              child: StatefulBuilder(
+                builder: (context, redraw) => FutureBuilder<List>(
+                  future: pending,
+                  builder: (context, snapshot) {
+                    final rows = snapshot.data ?? [];
+                    return ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        tile('拍照', Icons.camera_alt_outlined, 'camera'),
+                        if (rows.isEmpty) ...[
+                          const SizedBox(width: 8),
+                          tile('相册', Icons.photo_library_outlined, 'photo'),
+                        ],
+                        for (final row in rows)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: row['prompt'] == true
+                                ? SizedBox(
+                                    width: 128,
+                                    child: TextButton.icon(
+                                      onPressed: () => redraw(
+                                        () => pending = loadMedia(true),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.photo_library_outlined,
+                                      ),
+                                      label: const Text('显示最近\n照片和视频'),
+                                    ),
+                                  )
+                                : thumbnail(row),
+                          ),
+                        for (final data in recent)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: GestureDetector(
+                              onTap: () {
+                                Navigator.pop(c);
+                                photo = data;
+                                refresh();
+                              },
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(17),
+                                child: Image.memory(
+                                  base64Decode(data),
+                                  width: 82,
+                                  cacheWidth: 200,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Material(
+              color: Colors.white10,
+              borderRadius: BorderRadius.circular(21),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.attach_file_rounded),
+                    title: const Text('添加文件'),
+                    subtitle: const Text('TXT、MD、CSV、JSON · ≤ 64 KB'),
+                    onTap: () => pick('file'),
+                  ),
+                  const Divider(height: 1, indent: 54),
+                  ListTile(
+                    leading: const Icon(Icons.play_circle_outline_rounded),
+                    title: const Text('添加视频'),
+                    subtitle: const Text('提取 4 帧拼图，不发送原片或声音'),
+                    onTap: () => pick('video'),
+                  ),
+                ],
+              ),
+            ),
+            if (photo.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text('新图片会替换当前附件', style: style(13, muted)),
+              ),
+          ],
+        );
+      },
+      trailing: (c) => TextButton(
+        onPressed: () {
+          Navigator.pop(c);
+          call('photo');
+        },
+        child: Text('查看全部', style: style(16, const Color(0xff409cff))),
       ),
     );
   }
@@ -1178,6 +1343,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v2.3.0', style: style(12, muted))),
+          Center(child: Text('小趴菜   v2.3.1', style: style(12, muted))),
         ]);
 }

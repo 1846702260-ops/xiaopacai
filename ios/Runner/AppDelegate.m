@@ -2,12 +2,14 @@
 #import "GeneratedPluginRegistrant.h"
 #import <AVFoundation/AVFoundation.h>
 #import <PhotosUI/PhotosUI.h>
+#import <Photos/Photos.h>
 #import <Security/Security.h>
 #import <Speech/Speech.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 @interface AppDelegate () <NSURLSessionDataDelegate,
                            AVSpeechSynthesizerDelegate,
-                           PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
+                           PHPickerViewControllerDelegate, UIDocumentPickerDelegate,
+                           UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 - (OSStatus)save:(NSDictionary *)entry;
 @end
 @implementation AppDelegate {
@@ -33,6 +35,10 @@
   __weak AppDelegate *weakSelf = self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        if ([call.method isEqual:@"recents"]) {
+          [weakSelf recentMedia:result request:[call.arguments[@"request"] boolValue]];
+          return;
+        }
         if ([call.method isEqual:@"saveProfile"]) {
           NSMutableDictionary *row = [call.arguments mutableCopy];
           row[@"action"] = @"save";
@@ -110,34 +116,131 @@
   }
   [self emit:@"file" value:[NSString stringWithFormat:@"%@\n%@", url.lastPathComponent, text]];
 }
+- (void)sendImage:(UIImage *)img {
+  if (!img || !img.size.width || !img.size.height) {
+    [self emit:@"notice" value:@"图片读取失败"];
+    return;
+  }
+  CGSize size = img.size;
+  CGFloat scale = MIN(1, 1024 / MAX(size.width, size.height));
+  size = CGSizeMake(size.width * scale, size.height * scale);
+  UIGraphicsImageRendererFormat *format =
+      [UIGraphicsImageRendererFormat defaultFormat];
+  format.scale = 1;
+  UIGraphicsImageRenderer *renderer =
+      [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+  NSData *data = [renderer
+      JPEGDataWithCompressionQuality:.76
+                             actions:^(
+                                 UIGraphicsImageRendererContext *ctx) {
+                               [img drawInRect:(CGRect){CGPointZero,
+                                                        size}];
+                             }];
+  [self emit:@"photo" value:[data base64EncodedStringWithOptions:0]];
+}
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
+  [picker dismissViewControllerAnimated:YES completion:nil];
+}
+- (void)imagePickerController:(UIImagePickerController *)picker
+    didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey,id> *)info {
+  [picker dismissViewControllerAnimated:YES completion:nil];
+  UIImage *image = info[UIImagePickerControllerOriginalImage];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    [self sendImage:image];
+  });
+}
+- (void)recentMedia:(FlutterResult)result request:(BOOL)request {
+  PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
+  if (status == PHAuthorizationStatusNotDetermined && request) {
+    [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus value) {
+      dispatch_async(dispatch_get_main_queue(), ^{ [self recentMedia:result request:NO]; });
+    }];
+    return;
+  }
+  if (status == PHAuthorizationStatusNotDetermined) {
+    result(@[@{@"prompt":@YES}]);
+    return;
+  }
+  if (status != PHAuthorizationStatusAuthorized && status != PHAuthorizationStatusLimited) {
+    result(@[]);
+    return;
+  }
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+    PHFetchOptions *options = [PHFetchOptions new];
+    options.fetchLimit = 16;
+    options.sortDescriptors = @[[NSSortDescriptor sortDescriptorWithKey:@"creationDate" ascending:NO]];
+    options.predicate = [NSPredicate predicateWithFormat:@"mediaType == %d OR mediaType == %d", (int)PHAssetMediaTypeImage, (int)PHAssetMediaTypeVideo];
+    PHImageRequestOptions *thumb = [PHImageRequestOptions new];
+    thumb.synchronous = YES;
+    thumb.deliveryMode = PHImageRequestOptionsDeliveryModeFastFormat;
+    thumb.resizeMode = PHImageRequestOptionsResizeModeFast;
+    NSMutableArray *rows = [NSMutableArray array];
+    for (PHAsset *asset in [PHAsset fetchAssetsWithOptions:options]) {
+      @autoreleasepool {
+        [PHImageManager.defaultManager requestImageForAsset:asset targetSize:CGSizeMake(200,200)
+          contentMode:PHImageContentModeAspectFill options:thumb resultHandler:^(UIImage *img, NSDictionary *info) {
+            NSData *bytes = img ? UIImageJPEGRepresentation(img,.74) : nil;
+            if (bytes) [rows addObject:@{@"id":asset.localIdentifier,@"thumb": [FlutterStandardTypedData typedDataWithBytes:bytes],@"duration":@(ceil(asset.duration))}];
+          }];
+      }
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{ result(rows); });
+  });
+}
+- (void)videoPreview:(AVAsset *)asset {
+  if (!asset) {
+    [self emit:@"notice" value:@"无法读取视频，请先下载到本机"];
+    return;
+  }
+  double seconds = CMTimeGetSeconds(asset.duration);
+  if (!isfinite(seconds) || seconds <= 0) {
+    [self emit:@"notice" value:@"无法读取视频时长，请换一个视频"];
+    return;
+  }
+  AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
+  generator.appliesPreferredTrackTransform = YES;
+  generator.maximumSize = CGSizeMake(512, 512);
+  generator.requestedTimeToleranceBefore = generator.requestedTimeToleranceAfter =
+      CMTimeMakeWithSeconds(MIN(.12, seconds / 16), 600);
+  NSMutableArray<UIImage *> *frames = [NSMutableArray array];
+  for (int i=0; i<4; i++) {
+    CMTime time = CMTimeMakeWithSeconds(seconds * (i+.5) / 4, 600);
+    CGImageRef frame = [generator copyCGImageAtTime:time actualTime:NULL error:nil];
+    if (!frame) {
+      [self emit:@"notice" value:@"视频取帧失败，请换一个视频"];
+      return;
+    }
+    [frames addObject:[UIImage imageWithCGImage:frame]];
+    CGImageRelease(frame);
+  }
+  CGSize cell = frames.firstObject.size;
+  UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+  format.scale = 1;
+  UIGraphicsImageRenderer *grid = [[UIGraphicsImageRenderer alloc]
+      initWithSize:CGSizeMake(cell.width*2,cell.height*2) format:format];
+  [self sendImage:[grid imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+    for (int i=0; i<4; i++) {
+      [frames[i] drawInRect:CGRectMake((i%2)*cell.width,(i/2)*cell.height,cell.width,cell.height)];
+    }
+  }]];
+}
 - (void)picker:(PHPickerViewController *)picker
     didFinishPicking:(NSArray<PHPickerResult *> *)results {
   [picker dismissViewControllerAnimated:YES completion:nil];
-  [results.firstObject.itemProvider
-      loadObjectOfClass:UIImage.class
-      completionHandler:^(id image, NSError *error) {
-        if (!image) {
-          [self emit:@"notice" value:@"图片读取失败"];
-          return;
-        }
-        UIImage *img = image;
-        CGSize size = img.size;
-        CGFloat scale = MIN(1, 1024 / MAX(size.width, size.height));
-        size = CGSizeMake(size.width * scale, size.height * scale);
-        UIGraphicsImageRendererFormat *format =
-            [UIGraphicsImageRendererFormat defaultFormat];
-        format.scale = 1;
-        UIGraphicsImageRenderer *renderer =
-            [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
-        NSData *data = [renderer
-            JPEGDataWithCompressionQuality:.76
-                                   actions:^(
-                                       UIGraphicsImageRendererContext *ctx) {
-                                     [img drawInRect:(CGRect){CGPointZero,
-                                                              size}];
-                                   }];
-        [self emit:@"photo" value:[data base64EncodedStringWithOptions:0]];
-      }];
+  NSItemProvider *provider = results.firstObject.itemProvider;
+  if (!provider) return;
+  if ([provider hasItemConformingToTypeIdentifier:UTTypeMovie.identifier]) {
+    [self emit:@"notice" value:@"正在提取视频画面…"];
+    [provider loadFileRepresentationForTypeIdentifier:UTTypeMovie.identifier
+        completionHandler:^(NSURL *url, NSError *error) {
+          if (url) [self videoPreview:[AVURLAsset URLAssetWithURL:url options:nil]];
+          else [self emit:@"notice" value:@"无法读取视频，请先下载到本机"];
+        }];
+    return;
+  }
+  [provider loadObjectOfClass:UIImage.class completionHandler:^(id image, NSError *error) {
+    [self sendImage:image];
+  }];
 }
 - (void)URLSession:(NSURLSession *)s
                           task:(NSURLSessionTask *)t
@@ -440,9 +543,48 @@
     [self.window.rootViewController presentViewController:picker animated:YES completion:nil];
     return;
   }
-  if ([action isEqual:@"photo"]) {
+  if ([action isEqual:@"recent"]) {
+    PHAsset *asset = [PHAsset fetchAssetsWithLocalIdentifiers:@[p[@"id"]] options:nil].firstObject;
+    if (!asset) {
+      [self emit:@"notice" value:@"资源已不可用，请重新选择"];
+    } else if (asset.mediaType == PHAssetMediaTypeVideo) {
+      [self emit:@"notice" value:@"正在提取视频画面…"];
+      PHVideoRequestOptions *options = [PHVideoRequestOptions new];
+      options.networkAccessAllowed = YES;
+      [PHImageManager.defaultManager requestAVAssetForVideo:asset options:options resultHandler:^(AVAsset *video, AVAudioMix *mix, NSDictionary *info) {
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ [self videoPreview:video]; });
+      }];
+    } else {
+      PHImageRequestOptions *options = [PHImageRequestOptions new];
+      options.networkAccessAllowed = YES;
+      options.deliveryMode = PHImageRequestOptionsDeliveryModeHighQualityFormat;
+      [PHImageManager.defaultManager requestImageForAsset:asset targetSize:CGSizeMake(1024,1024) contentMode:PHImageContentModeAspectFit options:options resultHandler:^(UIImage *image, NSDictionary *info) {
+        [self sendImage:image];
+      }];
+    }
+    return;
+  }
+  if ([action isEqual:@"camera"]) {
+    AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];
+    if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera]) {
+      [self emit:@"notice" value:@"此设备无法使用相机，请从相册选择"];
+    } else if (status == AVAuthorizationStatusNotDetermined) {
+      [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self handle:p]; });
+      }];
+    } else if (status != AVAuthorizationStatusAuthorized) {
+      [self emit:@"notice" value:@"请在系统设置中允许小趴菜使用相机"];
+    } else {
+      UIImagePickerController *camera = [UIImagePickerController new];
+      camera.sourceType = UIImagePickerControllerSourceTypeCamera;
+      camera.delegate = self;
+      [self.window.rootViewController presentViewController:camera animated:YES completion:nil];
+    }
+    return;
+  }
+  if ([action isEqual:@"photo"] || [action isEqual:@"video"]) {
     PHPickerConfiguration *config = [PHPickerConfiguration new];
-    config.filter = PHPickerFilter.imagesFilter;
+    config.filter = [action isEqual:@"video"] ? PHPickerFilter.videosFilter : PHPickerFilter.imagesFilter;
     PHPickerViewController *picker =
         [[PHPickerViewController alloc] initWithConfiguration:config];
     picker.delegate = self;

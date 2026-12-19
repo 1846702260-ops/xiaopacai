@@ -1,0 +1,25 @@
+name: Publish verified IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify package and prepare notes
+        run: |
+          sha256sum -c SHA256SUMS
+          python3 test/package.py
+          version=$(awk '/^version:/ {split($2,v,"+");print v[1]}' pubspec.yaml)
+          test -f "小趴菜_v$version.ipa"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          awk '/^## / {if (++n==2) exit} n==1' CHANGELOG.md > notes.md
+          echo '支持 iOS 16 及以上，请自行签名安装。模型服务需自备密钥，Hermes 需自建网关。' >> notes.md
+      - name: Publish version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "小趴菜_v$VERSION.ipa" SHA256SUMS \
+            --target "$GITHUB_SHA" --title "小趴菜 v$VERSION · Flutter for iPhone" --notes-file notes.md

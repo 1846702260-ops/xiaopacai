@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocket/main.dart';
+import 'package:pocket/pet.dart';
 
 void main() {
   testWidgets('Phone layout, offline chat, settings, streaming and voice', (
@@ -60,6 +61,11 @@ void main() {
     });
     await t.pump();
     await snap('Home');
+    await t.tap(find.byType(Sprout).first);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(messages.last["action"], "persist");
+    await t.pump(const Duration(seconds: 3));
     t.view.viewInsets = const FakeViewPadding(bottom: 320);
     await t.pump();
     expect(t.takeException(), isNull);
@@ -86,6 +92,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
     expect(find.text('保存连接'), findsOneWidget);
+    await snap("Settings");
     await t.tap(find.byIcon(Icons.close).first);
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
@@ -102,6 +109,20 @@ void main() {
     await native('answer', '很高兴听见你的声音。');
     await snap('Voice');
     expect(messages.last['action'], 'speak');
+    await t.tap(find.byIcon(Icons.call_end_rounded));
+    await t.pump();
+    await t.tap(find.byTooltip("新对话"));
+    await t.pump();
+    await native("config", {
+      "model": "Hermes Agent",
+      "mode": "hermes",
+      "url": "https://example.com",
+    });
+    await snap("Agent");
+    await t.tap(find.text("工作台"));
+    await t.pump();
+    await snap("Hub");
+    expect(find.text("工具集"), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 }

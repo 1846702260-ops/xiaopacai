@@ -3,6 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'scene.dart';
+import 'pet.dart';
+import 'hermes.dart';
+import 'dart:io';
+part 'preferences.dart';
+part 'agent.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -103,6 +108,17 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       stream = true,
       saving = false;
   int page = 0, token = 0, speaking = -1;
+  bool motion = true,
+      haptics = true,
+      showPet = true,
+      progress = true,
+      controlling = false;
+  int plays = 0;
+  double font = 16, rate = 1;
+  Hermes? connection;
+  Data? approval;
+  String stage = '';
+  final List<String> tools = [];
   bool get online => config['model'] != null;
   @override
   void initState() {
@@ -120,6 +136,8 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    token++;
+    releaseAgent();
     WidgetsBinding.instance.removeObserver(this);
     platform.setMethodCallHandler(null);
     input.dispose();
@@ -165,10 +183,18 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         history = data['history'] ?? [];
         persona = data['persona'] ?? '';
         auto = data['auto'] ?? false;
+        motion = data['motion'] ?? true;
+        haptics = data['haptics'] ?? true;
+        showPet = data['showPet'] ?? true;
+        progress = data['progress'] ?? true;
+        rate = (data['rate'] ?? 1).toDouble();
+        font = (data['font'] ?? 16).toDouble();
+        plays = data['plays'] ?? 0;
         stream = data['stream'] ?? true;
       case 'saved':
         saving = false;
         if (v == true) {
+          open();
           call('load');
           notice('连接已保存');
         } else {
@@ -179,12 +205,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       case 'notice':
         notice(v);
       case 'delta':
-        if (busy) {
+        if (busy && !isAgent) {
           partial += v;
           bottom();
         }
       case 'answer':
-        if (busy) finish(v);
+        if (busy && !isAgent) finish(v);
       case 'error':
         busy = false;
         partial = '';
@@ -210,6 +236,13 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     call('persist', {
       'json': jsonEncode({
         'history': history,
+        'motion': motion,
+        'haptics': haptics,
+        'showPet': showPet,
+        'progress': progress,
+        'font': font,
+        'rate': rate,
+        'plays': plays,
         'persona': persona,
         'auto': auto,
         'stream': stream,
@@ -252,12 +285,25 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     stopSound();
     if (!off) {
       speaking = n;
-      call('speak', {'text': items[n]['content']});
+      call('speak', {'text': items[n]['content'], 'rate': rate});
     }
     refresh();
   }
 
+  void interrupt() {
+    if (!isAgent) {
+      cancel();
+      return;
+    }
+    if (run == null) {
+      notice('正在取得任务编号，请稍候');
+      return;
+    }
+    command('stop', {});
+  }
+
   void cancel() {
+    releaseAgent();
     token++;
     busy = false;
     partial = '';
@@ -269,6 +315,10 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   }
 
   void open([Data? chat]) {
+    if (isAgent && busy && run == null) {
+      notice('正在取得任务编号，请稍候');
+      return;
+    }
     cancel();
     current = chat ?? {'items': []};
     voice = false;
@@ -279,22 +329,39 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     bottom();
   }
 
-  void finish(String text) {
+  void finish(String text, {Data? metadata}) {
     busy = false;
     partial = '';
     items.add({
       'role': 'assistant',
       'content': text,
+      if (metadata != null) 'meta': metadata,
       'digest': items.last['content'] == recap,
     });
     persist();
     refresh();
     bottom();
-    if (auto || voice) speak(items.length - 1);
+    if ((auto || voice) && !recording) speak(items.length - 1);
   }
 
   void send([String? prompt]) {
-    if (busy) return;
+    if (busy || saving) return;
+    if (run != null) {
+      if (bound) {
+        resumeRun();
+      } else {
+        notice('请先连接原网关');
+      }
+      return;
+    }
+    if (current['gateway'] != null && !bound) {
+      notice('请切回原网关或新建对话');
+      return;
+    }
+    if (current['request'] != null) {
+      notice('上次提交未确认，请先重试或新建对话');
+      return;
+    }
     if (prompt != null && (input.text.trim().isNotEmpty || photo.isNotEmpty)) {
       notice('请先发送输入框中的内容');
       return;
@@ -320,14 +387,23 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   }
 
   Future<void> reply() async {
+    if (busy) return;
+    if (current['gateway'] != null && !bound) {
+      notice('请切回原网关或新建对话');
+      return;
+    }
     stopSound();
     busy = true;
     partial = '';
     error = '';
     refresh();
     bottom();
-    HapticFeedback.lightImpact();
+    if (haptics) HapticFeedback.lightImpact();
     final id = ++token;
+    if (isAgent) {
+      await agentTurn(id);
+      return;
+    }
     if (!online) {
       final q = items.last['content'];
       await Future.delayed(const Duration(milliseconds: 550));
@@ -370,7 +446,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       settings();
       return;
     }
-    if (busy || photo.isNotEmpty) return;
+    if (busy || photo.isNotEmpty || run != null) return;
     FocusScope.of(context).unfocus();
     stopMic();
     voice = true;
@@ -403,7 +479,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                           const SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              online ? config['model'] : '离线体验',
+                              online ? config['model'] : '离线 · 连接 Hermes',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: style(11, Colors.white70),
@@ -467,40 +543,80 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
             ),
             if (!compact) ...[
               const SizedBox(height: 8),
-              Text('今天想聊点什么？我在听。', style: style(14, muted)),
+              Text(
+                isAgent ? '准备好接收任务 · 长按小趴菜互动' : '轻点小趴菜，或长按和我互动',
+                style: style(14, muted),
+              ),
               const SizedBox(height: 14),
             ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('灵感漫游', style: style(14, Colors.white70, FontWeight.w500)),
-                TextButton.icon(
-                  onPressed: () =>
-                      setState(() => page = (page + 2) % ideas.length),
-                  icon: const Icon(Icons.sync_rounded, size: 16, color: muted),
-                  label: Text('换一组', style: style(12, muted)),
+                Text(
+                  isAgent ? 'Hermes 工作台' : '灵感漫游',
+                  style: style(14, Colors.white70, FontWeight.w500),
                 ),
+                if (isAgent)
+                  TextButton.icon(
+                    onPressed: hub,
+                    icon: const Icon(Icons.hub_outlined, size: 16),
+                    label: const Text('全部'),
+                  )
+                else
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => page = (page + 2) % ideas.length),
+                    icon: const Icon(
+                      Icons.sync_rounded,
+                      size: 16,
+                      color: muted,
+                    ),
+                    label: Text('换一组', style: style(12, muted)),
+                  ),
               ],
             ),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 330),
-              child: Row(
-                key: ValueKey(page),
+            if (isAgent)
+              Row(
                 children: [
-                  for (int n = page; n < page + 2; n++) ...[
-                    if (n != page) const SizedBox(width: 12),
-                    Expanded(
-                      child: Mood(
-                        ideas[n].$1,
-                        ideas[n].$2,
-                        n,
-                        () => send(ideas[n].$3),
-                      ),
+                  Expanded(
+                    child: Mood(
+                      '远程会话',
+                      '继续网关上的对话',
+                      4,
+                      () => resources('远程会话', '/api/sessions'),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Mood(
+                      '技能库',
+                      '查看已安装技能',
+                      6,
+                      () => resources('技能库', '/v1/skills'),
+                    ),
+                  ),
                 ],
+              )
+            else
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 330),
+                child: Row(
+                  key: ValueKey(page),
+                  children: [
+                    for (int n = page; n < page + 2; n++) ...[
+                      if (n != page) const SizedBox(width: 12),
+                      Expanded(
+                        child: Mood(
+                          ideas[n].$1,
+                          ideas[n].$2,
+                          n,
+                          () => send(ideas[n].$3),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       );
@@ -521,10 +637,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
           if (!mine)
             Row(
               children: [
-                const CircleAvatar(
-                  radius: 15,
-                  backgroundImage: AssetImage(art),
-                ),
+                const Icon(Icons.auto_awesome_rounded, color: lime, size: 18),
                 const SizedBox(width: 9),
                 Text(
                   digest ? '小趴菜晚报' : '小趴菜',
@@ -556,13 +669,36 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                 SelectableText(
                   text == recap ? '生成本次对话的晚报' : text,
                   style: style(
-                    16,
+                    font,
                     mine ? ink : Colors.white,
                   ).copyWith(height: 1.6),
                 ),
               ],
             ),
           ),
+          if (!mine && m['meta'] != null)
+            InkWell(
+              onTap: () => timeline([
+                if (m['meta']['id'] != null) '任务编号 · ${m['meta']['id']}',
+                ...m['meta']['steps'],
+              ]),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.timeline, size: 16, color: lime),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Hermes · ${m['meta']['state']}${m['meta']['tokens'] == null ? '' : '   ·   ${m['meta']['tokens']} tokens'}',
+                        style: style(12, muted),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, size: 15, color: muted),
+                  ],
+                ),
+              ),
+            ),
           if (!mine)
             Row(
               children: [
@@ -585,7 +721,10 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                     color: muted,
                   ),
                 ),
-                if (n == items.length - 1 && !busy)
+                if (n == items.length - 1 &&
+                    !busy &&
+                    !isAgent &&
+                    current["gateway"] == null)
                   IconButton(
                     tooltip: '重新生成',
                     onPressed: () {
@@ -611,9 +750,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       if (busy)
         return Text(
           partial.isEmpty ? '✦  正在思考…' : partial,
-          style: style(16, partial.isEmpty ? lime : Colors.white),
+          style: style(font, partial.isEmpty ? lime : Colors.white),
         );
-      if (items.last['role'] == 'user')
+      if (run != null) return const SizedBox.shrink();
+      if (items.last['role'] == 'user' &&
+          (!current.containsKey('gateway') || bound))
         return TextButton.icon(
           onPressed: reply,
           icon: const Icon(Icons.replay),
@@ -621,6 +762,33 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         );
       return const SizedBox.shrink();
     },
+  );
+  Widget chatCompanion() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 18),
+    child: Row(
+      children: [
+        pet(59),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            recording
+                ? '我在听…'
+                : speaking >= 0
+                ? '正在朗读'
+                : busy
+                ? '正在思考…'
+                : '摸摸我 · 长按互动',
+            style: style(13, muted),
+          ),
+        ),
+        if (isAgent && !busy)
+          IconButton(
+            tooltip: '远程会话',
+            onPressed: () => resources('远程会话', '/api/sessions'),
+            icon: const Icon(Icons.cloud_outlined, color: lime),
+          ),
+      ],
+    ),
   );
   Widget compose() {
     final ready = input.text.trim().isNotEmpty || photo.isNotEmpty;
@@ -662,7 +830,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                     minLines: 1,
                     style: style(16),
                     decoration: InputDecoration.collapsed(
-                      hintText: recording ? '正在聆听…' : '和小趴菜说说话…',
+                      hintText: recording
+                          ? '正在聆听…'
+                          : isAgent
+                          ? (busy ? '追加指令…' : '交给 Hermes…')
+                          : '和小趴菜说说话…',
                       hintStyle: style(15, muted),
                     ),
                   ),
@@ -683,7 +855,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                       ? Icons.arrow_upward_rounded
                       : Icons.graphic_eq_rounded,
                   busy
-                      ? cancel
+                      ? interrupt
                       : recording
                       ? stopMic
                       : ready
@@ -708,7 +880,10 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                   nav(Icons.chat_bubble_outline_rounded, '聊天', () {
                     if (items.isNotEmpty) bottom();
                   }, true),
-                  nav(Icons.auto_awesome_outlined, '灵感', library),
+                  if (isAgent)
+                    nav(Icons.hub_outlined, '工作台', hub)
+                  else
+                    nav(Icons.auto_awesome_outlined, '灵感', library),
                   nav(Icons.tune_rounded, '设置', settings),
                 ],
               ),
@@ -727,7 +902,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     style: TextButton.styleFrom(
       foregroundColor: active ? lime : muted,
       backgroundColor: active ? lime.withValues(alpha: .09) : null,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
     ),
     onPressed: fn,
     icon: Icon(icon, size: 19),
@@ -799,6 +974,9 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                             onSelected: (v) async {
                               if (v == 'pin') {
                                 c['pin'] = !pin;
+                              } else if (c['run'] != null ||
+                                  c == current && busy) {
+                                notice('请先结束任务，避免丢失任务编号');
                               } else if (await confirm('删除这段对话？')) {
                                 history.remove(c);
                                 if (current == c) open();
@@ -928,118 +1106,6 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     );
   }
 
-  void settings() async {
-    if (busy || saving) {
-      notice('请等待当前操作完成');
-      return;
-    }
-    String url = config['url'] ?? 'https://api.openai.com/v1/chat/completions',
-        model = config['model'] ?? 'gpt-4o-mini',
-        key = '',
-        warning = '';
-    Widget field(
-      String title,
-      String value,
-      ValueChanged<String> changed, {
-      bool secret = false,
-    }) => Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: TextFormField(
-        initialValue: value,
-        autocorrect: false,
-        enableSuggestions: false,
-        obscureText: secret,
-        onChanged: changed,
-        decoration: InputDecoration(labelText: title),
-      ),
-    );
-    await sheet(
-      '设置',
-      (c) => StatefulBuilder(
-        builder: (c, update) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              online ? '已配置 · ${config['model']}' : '离线体验 · 使用预设回复',
-              style: style(14, lime),
-            ),
-            gap,
-            field('HTTPS 接口地址', url, (v) => url = v.trim()),
-            field('模型名称', model, (v) => model = v.trim()),
-            field('API Key · 存入系统钥匙串', '', (v) => key = v.trim(), secret: true),
-            Text(
-              '支持 OpenAI Chat Completions。最近 16 条消息与其中的图片将发送到所填服务，请仅使用可信地址。服务商可能收取费用。',
-              style: style(13, muted),
-            ),
-            gap,
-            if (warning.isNotEmpty)
-              Text(warning, style: style(14, Colors.orangeAccent)),
-            FilledButton(
-              onPressed: () {
-                url = url.replaceFirst(RegExp(r'/+$'), '');
-                final u = Uri.tryParse(url);
-                if (u == null ||
-                    u.scheme != 'https' ||
-                    u.host.isEmpty ||
-                    u.userInfo.isNotEmpty ||
-                    u.hasQuery ||
-                    u.hasFragment ||
-                    model.isEmpty ||
-                    key.isEmpty ||
-                    key.contains(RegExp(r'\s'))) {
-                  update(() => warning = '请检查地址、模型与密钥');
-                  return;
-                }
-                if (url.endsWith('/v1')) url += '/chat/completions';
-                saving = true;
-                call('save', {'url': url, 'model': model, 'key': key});
-                Navigator.pop(c);
-              },
-              child: const Text('保存连接'),
-            ),
-            if (online)
-              TextButton(
-                onPressed: () async {
-                  if (await confirm('移除本机密钥？') && c.mounted) {
-                    call('clear');
-                    open();
-                    Navigator.pop(c);
-                  }
-                },
-                child: const Text('移除密钥'),
-              ),
-            gap,
-            field('自定义小趴菜的性格', persona, (v) => persona = v),
-            SwitchListTile(
-              title: const Text('流式输出'),
-              value: stream,
-              onChanged: (v) => update(() => stream = v),
-            ),
-            SwitchListTile(
-              title: const Text('自动朗读'),
-              value: auto,
-              onChanged: (v) => update(() => auto = v),
-            ),
-            TextButton(
-              onPressed: () async {
-                if (await confirm('清空本机所有聊天记录？') && c.mounted) {
-                  history.clear();
-                  open();
-                  Navigator.pop(c);
-                }
-              },
-              child: const Text(
-                '清空本机记录',
-                style: TextStyle(color: Colors.redAccent),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    persist();
-  }
-
   Widget voiceView() {
     final ready = input.text.trim().isNotEmpty;
     final caption = recording
@@ -1092,7 +1158,9 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                       : recording
                       ? Icons.stop
                       : Icons.mic_rounded,
-                  busy || speaking >= 0
+                  busy
+                      ? interrupt
+                      : speaking >= 0
                       ? cancel
                       : ready
                       ? () => send()
@@ -1149,7 +1217,9 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                   left: 0,
                   right: 0,
                   height: height,
-                  child: const Aurora(),
+                  child: motion
+                      ? const Aurora()
+                      : Image.asset(art, fit: BoxFit.cover),
                 ),
               if (voice)
                 voiceView()
@@ -1158,6 +1228,18 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                   child: Column(
                     children: [
                       bar(),
+                      if (items.isNotEmpty &&
+                          showPet &&
+                          MediaQuery.viewInsetsOf(context).bottom == 0 &&
+                          approval == null)
+                        chatCompanion(),
+                      if (isAgent && bound && (busy || run != null))
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: b.maxHeight * .39,
+                          ),
+                          child: SingleChildScrollView(child: taskBar()),
+                        ),
                       Expanded(
                         child: items.isNotEmpty
                             ? conversation()
@@ -1167,6 +1249,21 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                       ),
                       compose(),
                     ],
+                  ),
+                ),
+              if (hero && MediaQuery.viewInsetsOf(context).bottom == 0)
+                Positioned(
+                  top: top + 43,
+                  left: 0,
+                  right: 0,
+                  height: math.max(90.0, height - top - 115),
+                  child: Center(
+                    child: pet(
+                      math.min(
+                        b.maxWidth * .63,
+                        math.max(90.0, height - top - 116),
+                      ),
+                    ),
                   ),
                 ),
             ],

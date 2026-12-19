@@ -174,7 +174,9 @@ class Mood extends StatelessWidget {
                       children: [
                         Icon(
                           [
-                            Icons.graphic_eq_rounded,
+                            n == 4
+                                ? Icons.cloud_outlined
+                                : Icons.graphic_eq_rounded,
                             Icons.nightlight_round,
                             Icons.auto_awesome,
                             Icons.calendar_today_outlined,

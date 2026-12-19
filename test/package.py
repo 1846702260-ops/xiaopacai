@@ -16,7 +16,7 @@ with zipfile.ZipFile(path) as ipa:
     root = "Payload/Runner.app/"
     info = plistlib.loads(ipa.read(root + "Info.plist"))
     assert info["CFBundleIdentifier"] == "com.xiaopacai.pocket"
-    assert info["CFBundleShortVersionString"] == "2.0.0"
+    assert info["CFBundleShortVersionString"] == "2.1.0"
     assert info["CFBundleDisplayName"] == "小趴菜"
     for file in (
         "Runner",

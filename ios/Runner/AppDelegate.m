@@ -31,6 +31,11 @@
   __weak AppDelegate *weakSelf=self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        if ([call.method isEqual:@"gatewayKey"]) {
+          NSDictionary *c = weakSelf.credentials;
+          result([c[@"mode"] isEqual:@"hermes"] && [c[@"url"] isEqual:call.arguments] ? c[@"key"] : nil);
+          return;
+        }
         [weakSelf handle:call.arguments];
         result(nil);
       }];
@@ -380,6 +385,7 @@
                                            error:nil];
       AVSpeechUtterance *voice =
           [AVSpeechUtterance speechUtteranceWithString:p[@"text"]];
+      if (p[@"rate"]) voice.rate = AVSpeechUtteranceDefaultSpeechRate * [p[@"rate"] floatValue];
       voice.voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"zh-CN"];
       [speaker speakUtterance:voice];
     }

@@ -5,15 +5,25 @@ import 'package:flutter/services.dart';
 import 'package:pocket/main.dart' as app;
 
 Future<void> main() async {
-  if (!Platform.isIOS || !Platform.environment.containsKey('SIMULATOR_UDID')) {
+  if (!Platform.isIOS || !const bool.fromEnvironment('CI_SIMULATOR')) {
     throw StateError('Simulator only');
   }
-  app.main();
-  final result = File('${Directory.systemTemp.path}/pacai-check.txt');
+  final result = File(
+    '${Platform.environment['HOME']}/Documents/pacai-check.txt',
+  );
+  void stage(String value) {
+    debugPrint('PACAI_CHECK $value');
+    result.writeAsStringSync(value);
+  }
+
   try {
+    stage('boot');
+    app.main();
+    stage('binding');
     final binding = WidgetsBinding.instance;
     final view = binding.platformDispatcher.views.first;
-    await binding.waitUntilFirstFrameRasterized;
+    await binding.endOfFrame;
+    stage('frame');
     await Future<void>.delayed(const Duration(seconds: 2));
     Element? editor;
     void visit(Element e) {
@@ -24,9 +34,13 @@ Future<void> main() async {
     visit(binding.rootElement!);
     final box = editor!.findRenderObject() as RenderBox;
     final center = box.localToGlobal(box.size.center(Offset.zero));
+    stage('tap');
     binding.handlePointerEvent(PointerDownEvent(pointer: 1, position: center));
     await Future<void>.delayed(const Duration(milliseconds: 80));
     binding.handlePointerEvent(PointerUpEvent(pointer: 1, position: center));
+    for (int i = 0; i < 60 && view.viewInsets.bottom <= 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
     await Future<void>.delayed(const Duration(seconds: 4));
     final field = editor!.widget as TextField;
     if (!field.focusNode!.hasFocus || view.viewInsets.bottom <= 0)
@@ -34,6 +48,7 @@ Future<void> main() async {
         'Keyboard did not stay visible: ${view.viewInsets.bottom}',
       );
     final output = 'keyboard=${view.viewInsets.bottom / view.devicePixelRatio}';
+    stage(output);
     const bridge = MethodChannel('pocket');
     final id = 'sim-${DateTime.now().millisecondsSinceEpoch}';
     final fields = {
@@ -56,8 +71,8 @@ Future<void> main() async {
     await bridge.invokeMethod<void>('action', {'action': 'load'});
     await Future<void>.delayed(const Duration(seconds: 1));
     await bridge.invokeMethod<void>('action', {'action': 'remove', 'id': id});
-    await result.writeAsString('PASS $output, iOS Keychain save/load/remove');
+    stage('PASS $output, iOS Keychain save/load/remove');
   } catch (e) {
-    await result.writeAsString('FAIL $e');
+    stage('FAIL $e');
   }
 }

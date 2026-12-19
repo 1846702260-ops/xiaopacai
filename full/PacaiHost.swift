@@ -7,7 +7,16 @@ private struct PocketController: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         PacaiMakeController(open)
     }
+    static func dismantleUIViewController(_ controller: UIViewController, coordinator: ()) {
+        PacaiReleaseController(controller)
+    }
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+@MainActor
+final class PacaiDraft: ObservableObject {
+    static let shared = PacaiDraft()
+    @Published var text = ""
 }
 
 struct PacaiHost: View {
@@ -17,11 +26,17 @@ struct PacaiHost: View {
     private func enter(_ name: String) {
         guard route == nil else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        route = name
+        if name.hasPrefix("draft:") {
+            PacaiDraft.shared.text = String(name.dropFirst(6))
+            route = "chat"
+        } else {
+            route = name
+        }
     }
 
     private func leave() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        PacaiDraft.shared.text = ""
         route = nil
         NotificationCenter.default.post(name: Notification.Name("PacaiReturn"), object: nil)
     }
@@ -53,7 +68,12 @@ struct PacaiHost: View {
                     }
             }
         }
-        .onOpenURL { _ in enter("chat") }
+        .onReceive(ShareCoordinator.shared.$hasPendingShare) { pending in
+            if pending { enter("chat") }
+        }
+        .onOpenURL { url in
+            if url.isFileURL || NanoMuseOwnScheme.isOwn(url.scheme) { enter("chat") }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openSessionFromIntent)) { _ in enter("chat") }
     }
 

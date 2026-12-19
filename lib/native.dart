@@ -8,7 +8,7 @@ const _catalog = <String, List<(String, IconData, String)>>{
     ('classic', Icons.view_sidebar_outlined, '经典会话与工作区'),
     ('soul', Icons.favorite_border_rounded, '性格与身份'),
     ('avatar', Icons.face_retouching_natural, '形象工作室'),
-    ('memory', Icons.psychology_outlined, '长期记忆'),
+    ('memory', Icons.psychology_outlined, '本机长期记忆'),
     ('skills', Icons.extension_outlined, '技能管理'),
   ],
   '探索与执行': [

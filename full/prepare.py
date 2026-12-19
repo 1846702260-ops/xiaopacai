@@ -32,9 +32,31 @@ change('NanoMuse/NanoMuseShell.swift','    @State private var tab: NanoMuseTab =
 change('NanoMuse/NanoMuseShell.swift','            if main.chatId == nil { main.resolve() }',
        '''            if !pacaiRouted { tab = pacaiRoom; pacaiRouted = true }
             if main.chatId == nil { main.resolve() }''')
+# The imported draft stays in memory until the user chooses a target composer.
+change('NanoMuse/NanoMuseChatCards.swift','struct NanoMuseChatCardsHost: View {',
+       '''struct NanoMuseChatCardsHost: View {
+    @ObservedObject private var pacaiDraft = PacaiDraft.shared''')
+change('NanoMuse/NanoMuseChatCards.swift','            if let pendingHandOver = handOver.pending, pendingHandOver.sessionKey == key {',
+       r'''            if !pacaiDraft.text.isEmpty {
+                HStack {
+                    Button {
+                        let incoming = pacaiDraft.text
+                        guard !incoming.isEmpty else { return }
+                        pacaiDraft.text = ""
+                        vm.inputText += (vm.inputText.isEmpty ? "" : "\n") + incoming
+                    } label: {
+                        Label(vm.inputText.isEmpty ? "填入小趴菜草稿" : "追加小趴菜草稿", systemImage: "text.badge.plus")
+                    }
+                    Spacer()
+                    Button { pacaiDraft.text = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .accessibilityLabel("取消带入")
+                }
+                .font(.subheadline).padding(12).background(.thinMaterial, in: Capsule())
+            }
+            if let pendingHandOver = handOver.pending, pendingHandOver.sessionKey == key {''')
 # Unprovisioned App Groups return nil on self-signed phones. Never force unwrap.
 for file, ident, count in [('Agent/Chat/AIChatViewModel+RequestBudget.swift','SharedContainerStore.appGroupID',2),
-                           ('FileProvider/FileProviderExtension.swift',f'"{"group."+old}"',1)]:
+                           ('FileProvider/FileProviderExtension.swift',f'"group.{old}"',1)]:
     expr = 'FileManager.default.containerURL(\n            forSecurityApplicationGroupIdentifier: '+ident+'\n        )'
     change(file,expr+'!', '('+expr+' ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])',count)
 change('MinisApp.swift',f'let container = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.{old}")!',
@@ -44,9 +66,23 @@ change('MinisApp.swift','                    Self.registerFileProviderDomain()',
                         Self.registerFileProviderDomain()
                     }''')
 # Avoid logging full callback URLs (may contain OAuth codes) to the device log.
-for f in [ios/'MinisApp.swift',ios/'AppDelegate.swift']:
+for f in [ios/'MinisApp.swift',ios/'AppDelegate.swift',ios/'Shared/DeepLinkRouter.swift']:
     text=f.read_text()
-    f.write_text(''.join(line.replace('url.absoluteString','url.scheme ?? "-"') if 'Log.info(' in line and 'url.absoluteString' in line else line for line in text.splitlines(True)))
+    f.write_text(''.join(line.replace('url.absoluteString','url.scheme ?? "-"') if '.info(' in line and 'url.absoluteString' in line else line for line in text.splitlines(True)))
+# Do not import shared files through the alternate SceneDelegate path while locked.
+change('AppDelegate.swift','                let coordinator = ShareCoordinator.shared',
+       '''                if SessionLockStore.shared.appIsLocked {
+                    NotificationCenter.default.post(name: Notification.Name("PacaiDeferURL"), object: url)
+                    return
+                }
+                let coordinator = ShareCoordinator.shared''')
+change('MinisApp.swift','                .onOpenURL { url in',
+       '''                .onReceive(NotificationCenter.default.publisher(for: Notification.Name("PacaiDeferURL"))) { event in
+                    if let url = event.object as? URL { pendingURLWhileLocked = url }
+                }
+                .onOpenURL { url in''')
+change('NanoMuse/NanoMuseOwnScheme.swift','static let systemMCP = "nanomuse-mcp"', 'static let systemMCP = "xiaopacai-mcp"')
+change('Info.plist','<string>nanomuse-mcp</string>', '<string>xiaopacai-mcp</string>')
 change('NanoMuse/NanoMuseOwnScheme.swift','static let system = "nanomuse"', 'static let system = "xiaopacai"')
 change('ShareExtension/ShareViewController.swift','nanomuse://share','xiaopacai://share',2)
 change('Info.plist','<string>nanomuse</string>', '<string>xiaopacai</string>')
@@ -80,6 +116,7 @@ bridge = '#import <Flutter/Flutter.h>\n'+bridge.replace('@interface PacaiBridge 
 bridge = bridge.replace('- (OSStatus)save:(NSDictionary *)entry;','''@property(nonatomic,weak) FlutterViewController *controller;
 @property(nonatomic,copy) void (^openNative)(NSString *);
 - (void)connect:(FlutterViewController *)vc;
+- (void)disconnect;
 - (OSStatus)save:(NSDictionary *)entry;''')
 bridge = bridge[:bridge.index('- (BOOL)application:')]+'''- (void)connect:(FlutterViewController *)vc {
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(returned:) name:@"PacaiReturn" object:nil];
@@ -95,6 +132,15 @@ bridge = bridge.replace('if ([call.method isEqual:@"recents"]) {','''if ([call.m
         }
         if ([call.method isEqual:@"recents"]) {''')
 bridge = bridge.replace('return [super application:app didFinishLaunchingWithOptions:options];','''}
+- (void)disconnect {
+  [[NSNotificationCenter defaultCenter] removeObserver:self];
+  [channel setMethodCallHandler:nil];
+  [session invalidateAndCancel];
+  [engine stop];
+  [listening cancel];
+  [speaker stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+  self.openNative = nil;
+}
 - (void)returned:(NSNotification *)note {
   [channel invokeMethod:@"nativeClosed" arguments:nil];
 ''').replace('.window.rootViewController','.controller')

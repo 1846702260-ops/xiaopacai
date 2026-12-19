@@ -31,6 +31,10 @@ void main() {
             },
         ];
       }
+      if (call.method == 'openNative') {
+        messages.add({'route': call.arguments});
+        return null;
+      }
       messages.add(call.arguments);
       if (call.method == 'saveProfile') return 'ok';
       return null;
@@ -96,6 +100,16 @@ void main() {
     }
 
     final field = find.byKey(const ValueKey('chat-field'));
+    if (fullEdition) {
+      await press(find.text('本机工作台').first);
+      await snap('Native');
+      await t.enterText(find.byType(TextField).last, '终端');
+      await t.pump();
+      await press(find.byKey(const ValueKey('native-terminal')));
+      expect(messages.last['route'], 'terminal');
+      await native('nativeClosed', null);
+      await t.pump(const Duration(milliseconds: 500));
+    }
     final start = t.getCenter(field);
     await press(find.byTooltip('会话记录'));
     expect(t.getCenter(field).dx - start.dx, closeTo(393 * .81, 1));
@@ -186,6 +200,10 @@ void main() {
       await t.pump();
       expect(t.takeException(), isNull);
     }
+    if (fullEdition) {
+      await t.dragFrom(const Offset(160, 530), const Offset(0, -185));
+      await t.pump(const Duration(milliseconds: 500));
+    }
     await t.tap(find.text('睡前电台'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 650));
@@ -217,6 +235,10 @@ void main() {
     await tap(find.byType(Checkbox).first);
     await tap(find.byTooltip('资源库'));
     await snap('More');
+    if (fullEdition) {
+      await t.dragFrom(const Offset(165, 540), const Offset(0, -275));
+      await t.pump(const Duration(milliseconds: 500));
+    }
     await tap(find.text('模型与连接'));
     await snap('Models');
     await tap(find.text('OpenAI'));
@@ -247,6 +269,7 @@ void main() {
       isTrue,
     );
     await tap(find.byTooltip('资源库'));
+    if (fullEdition) await tap(find.byTooltip('资源库'));
     await t.tap(find.text('设置'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
@@ -330,6 +353,15 @@ void main() {
     await t.pump();
     await t.pump();
     await snap('Editor');
+    if (fullEdition) {
+      final saved = t.widget<TextField>(field).controller!.text;
+      await tap(find.byTooltip('更多操作'));
+      await tap(find.text('带入草稿文字'));
+      expect(messages.last['route'], 'draft:$saved');
+      await native('nativeClosed', null);
+      await t.pump(const Duration(milliseconds: 300));
+      expect(t.widget<TextField>(field).controller!.text, saved);
+    }
     await t.enterText(field, '');
     await t.pump();
     await tap(find.byTooltip("更多操作"));

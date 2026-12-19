@@ -6,6 +6,7 @@ source_dir="$root/upstream"
 ios="$source_dir/android/src/ios"
 mkdir -p build
 python3 full/prepare.py "$source_dir"
+python3 full/review.py "$source_dir"
 flutter pub get
 flutter build ios --release --no-codesign --dart-define=PACAI_FULL=true
 frameworks="$root/build/ios/iphoneos/Runner.app/Frameworks"

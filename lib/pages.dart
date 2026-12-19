@@ -57,6 +57,14 @@ extension Pages on _StudioState {
                 : 205
           : 0);
   void jump(int i) {
+    if (i == section && i != 0 && !archiveOpen && roomScroll.hasClients) {
+      roomScroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+      return;
+    }
     if (i == section && i == 0) {
       bottom();
       return;
@@ -158,6 +166,7 @@ extension Pages on _StudioState {
     ),
   );
   Widget surface(List<Widget> children, {String? id}) => ListView(
+    controller: roomScroll,
     key: PageStorageKey(id ?? (archiveOpen ? 'archive' : sections[section])),
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     padding: EdgeInsets.fromLTRB(19, insetTop + 12, 19, insetEnd + 12),

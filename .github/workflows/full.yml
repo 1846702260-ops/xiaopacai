@@ -52,6 +52,8 @@ jobs:
         with:
           flutter-version: '3.32.8'
           cache: true
+      - name: Native upstream checks
+        run: bash full/checks.sh
       - name: Compile full device app
         run: bash full/build.sh
       - uses: actions/upload-artifact@v4

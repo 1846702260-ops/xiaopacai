@@ -274,6 +274,12 @@ extension ActionMenu on _StudioState {
       if (fullEdition) ...[
         ('本机工作台', Icons.apps_rounded, nativeHub),
         ('原生主聊天', Icons.forum_outlined, () => launchNative('chat')),
+        if (input.text.trim().isNotEmpty && !recording && section == 0)
+          (
+            '带入草稿文字',
+            Icons.edit_note,
+            () => launchNative('draft:${input.text}'),
+          ),
       ],
       (
         fullEdition ? 'nanoMuse 远程服务' : 'nanoMuse 工作台',

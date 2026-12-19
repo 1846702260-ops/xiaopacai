@@ -120,6 +120,7 @@ class _StudioState extends State<Studio>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   static const platform = MethodChannel('pocket');
   final composerFocus = FocusNode();
+  final roomScroll = ScrollController();
   final input = TextEditingController(), scroll = ScrollController();
   late final menu = AnimationController(
     vsync: this,
@@ -306,6 +307,7 @@ class _StudioState extends State<Studio>
     menu.dispose();
     composerFocus.dispose();
     input.dispose();
+    roomScroll.dispose();
     scroll.dispose();
     super.dispose();
   }

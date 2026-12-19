@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,8 @@ import 'hermes.dart';
 import 'dart:io';
 part 'preferences.dart';
 part 'agent.dart';
+part 'models.dart';
+part 'pages.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -107,6 +111,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       auto = false,
       stream = true,
       saving = false;
+  int section = 0, shelf = 0;
+  Timer? draftTimer;
+  bool upwards = false;
+  String search = '', replyQuote = '';
+  List notes = [], clips = [], todos = [];
   int page = 0, token = 0, speaking = -1;
   bool motion = true,
       haptics = true,
@@ -127,7 +136,23 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     platform.setMethodCallHandler(receive);
     call('load');
     call('restore');
-    input.addListener(refresh);
+    input.addListener(() {
+      refresh();
+      if (recording) return;
+      draftTimer?.cancel();
+      if (input.text.isNotEmpty || current.containsKey('draft')) {
+        current['draft'] = input.text;
+        draftTimer = Timer(const Duration(milliseconds: 650), persist);
+      }
+    });
+    scroll.addListener(() {
+      if (!scroll.hasClients) return;
+      final away = scroll.position.extentAfter > 130;
+      if (upwards != away) {
+        upwards = away;
+        refresh();
+      }
+    });
   }
 
   void refresh() {
@@ -140,6 +165,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     releaseAgent();
     WidgetsBinding.instance.removeObserver(this);
     platform.setMethodCallHandler(null);
+    draftTimer?.cancel();
     input.dispose();
     scroll.dispose();
     super.dispose();
@@ -147,7 +173,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused && recording) stopMic();
+    if (state == AppLifecycleState.paused) {
+      if (recording) stopMic();
+      draftTimer?.cancel();
+      persist();
+    }
   }
 
   Future<void> call(String name, [Data fields = const {}]) async {
@@ -165,7 +195,14 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(msg),
+          backgroundColor: const Color(0xff30393d),
+          margin: const EdgeInsets.fromLTRB(18, 4, 18, 98),
+          content: Text(
+            msg,
+            style: style(14),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 2),
         ),
@@ -181,6 +218,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       case 'history':
         final data = jsonDecode(v);
         history = data['history'] ?? [];
+        if (input.text.isEmpty && data['newDraft'] is String)
+          input.text = data['newDraft'];
+        clips = data['clips'] ?? [];
+        notes = data['notes'] ?? [];
+        todos = data['todos'] ?? [];
         persona = data['persona'] ?? '';
         auto = data['auto'] ?? false;
         motion = data['motion'] ?? true;
@@ -196,7 +238,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         if (v == true) {
           open();
           call('load');
-          notice('连接已保存');
+          notice('模型配置已更新');
         } else {
           notice('钥匙串写入失败');
         }
@@ -207,7 +249,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       case 'delta':
         if (busy && !isAgent) {
           partial += v;
-          bottom();
+          if (!upwards) bottom();
         }
       case 'answer':
         if (busy && !isAgent) finish(v);
@@ -236,6 +278,10 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     call('persist', {
       'json': jsonEncode({
         'history': history,
+        if (items.isEmpty && !recording) 'newDraft': input.text,
+        'clips': clips,
+        'todos': todos,
+        'notes': notes,
         'motion': motion,
         'haptics': haptics,
         'showPet': showPet,
@@ -320,9 +366,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       return;
     }
     cancel();
+    section = 0;
+    replyQuote = '';
+    upwards = false;
     current = chat ?? {'items': []};
     voice = false;
-    input.clear();
+    input.text = current['draft'] ?? '';
     photo = '';
     query = '';
     refresh();
@@ -340,7 +389,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     });
     persist();
     refresh();
-    bottom();
+    if (!upwards) bottom();
     if ((auto || voice) && !recording) speak(items.length - 1);
   }
 
@@ -367,11 +416,15 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       return;
     }
     stopMic();
-    final text = prompt ?? input.text.trim();
+    var text = prompt ?? input.text.trim();
     if (text.isEmpty && photo.isEmpty) return;
     if (photo.isNotEmpty && !online) {
-      settings();
+      models();
       return;
+    }
+    if (replyQuote.isNotEmpty) {
+      text = '引用「$replyQuote」\n$text';
+      replyQuote = '';
     }
     history.remove(current);
     history.insert(0, current);
@@ -382,6 +435,8 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     });
     photo = '';
     input.clear();
+    current.remove('draft');
+    draftTimer?.cancel();
     persist();
     reply();
   }
@@ -438,12 +493,16 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
               ],
       });
     }
-    call('chat', {'stream': stream, 'messages': messages});
+    call('chat', {
+      'stream': stream,
+      'messages': messages,
+      'options': optionsFor(config),
+    });
   }
 
   void enterVoice() {
     if (!online) {
-      settings();
+      models();
       return;
     }
     if (busy || photo.isNotEmpty || run != null) return;
@@ -453,175 +512,6 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     refresh();
   }
 
-  Widget bar() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-    child: Row(
-      children: [
-        round(Icons.menu_rounded, () {
-          query = '';
-          scaffold.currentState?.openDrawer();
-        }, label: '会话记录'),
-        Expanded(
-          child: items.isEmpty && MediaQuery.sizeOf(context).height < 610
-              ? const SizedBox()
-              : GestureDetector(
-                  onTap: settings,
-                  child: Column(
-                    children: [
-                      Text(
-                        '小趴菜',
-                        style: style(18, Colors.white, FontWeight.w600),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.circle, size: 6, color: lime),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              online ? config['model'] : '离线 · 连接 Hermes',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: style(11, Colors.white70),
-                            ),
-                          ),
-                          const Icon(
-                            Icons.keyboard_arrow_down,
-                            size: 14,
-                            color: Colors.white60,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-        ),
-        round(Icons.edit_square, () => open(), label: '新对话'),
-      ],
-    ),
-  );
-  Widget home() => LayoutBuilder(
-    builder: (context, box) {
-      final h = box.maxHeight;
-      final compact = MediaQuery.sizeOf(context).height < 740;
-      final hour = DateTime.now().hour;
-      final greeting = hour < 5
-          ? '夜深了'
-          : hour < 11
-          ? '早上好'
-          : hour < 14
-          ? '中午好'
-          : hour < 18
-          ? '下午好'
-          : '晚上好';
-      return SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 21),
-        child: Column(
-          children: [
-            SizedBox(height: math.max(50, h - (compact ? 171 : 274))),
-            GestureDetector(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                notice('耳机戴好了，我在听。');
-              },
-              child: Text.rich(
-                TextSpan(
-                  style: style(
-                    compact ? 22 : 26,
-                    Colors.white,
-                    FontWeight.w600,
-                  ),
-                  children: [
-                    TextSpan(text: '$greeting，'),
-                    const TextSpan(
-                      text: '我是小趴菜',
-                      style: TextStyle(color: lime),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (!compact) ...[
-              const SizedBox(height: 8),
-              Text(
-                isAgent ? '准备好接收任务 · 长按小趴菜互动' : '轻点小趴菜，或长按和我互动',
-                style: style(14, muted),
-              ),
-              const SizedBox(height: 14),
-            ],
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  isAgent ? 'Hermes 工作台' : '灵感漫游',
-                  style: style(14, Colors.white70, FontWeight.w500),
-                ),
-                if (isAgent)
-                  TextButton.icon(
-                    onPressed: hub,
-                    icon: const Icon(Icons.hub_outlined, size: 16),
-                    label: const Text('全部'),
-                  )
-                else
-                  TextButton.icon(
-                    onPressed: () =>
-                        setState(() => page = (page + 2) % ideas.length),
-                    icon: const Icon(
-                      Icons.sync_rounded,
-                      size: 16,
-                      color: muted,
-                    ),
-                    label: Text('换一组', style: style(12, muted)),
-                  ),
-              ],
-            ),
-            if (isAgent)
-              Row(
-                children: [
-                  Expanded(
-                    child: Mood(
-                      '远程会话',
-                      '继续网关上的对话',
-                      4,
-                      () => resources('远程会话', '/api/sessions'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Mood(
-                      '技能库',
-                      '查看已安装技能',
-                      6,
-                      () => resources('技能库', '/v1/skills'),
-                    ),
-                  ),
-                ],
-              )
-            else
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 330),
-                child: Row(
-                  key: ValueKey(page),
-                  children: [
-                    for (int n = page; n < page + 2; n++) ...[
-                      if (n != page) const SizedBox(width: 12),
-                      Expanded(
-                        child: Mood(
-                          ideas[n].$1,
-                          ideas[n].$2,
-                          n,
-                          () => send(ideas[n].$3),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-          ],
-        ),
-      );
-    },
-  );
   Widget bubble(int n) {
     final m = items[n],
         mine = m['role'] == 'user',
@@ -645,35 +535,42 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                 ),
               ],
             ),
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * (mine ? 0.78 : 0.91),
-            ),
-            decoration: mine
-                ? glass(color: lime, radius: 20)
-                : digest
-                ? glass()
-                : null,
-            padding: mine || digest
-                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
-                : EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (m['image'] != null)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.memory(base64Decode(m['image']), height: 155),
-                  ),
-                SelectableText(
-                  text == recap ? '生成本次对话的晚报' : text,
-                  style: style(
-                    font,
-                    mine ? ink : Colors.white,
-                  ).copyWith(height: 1.6),
-                ),
-              ],
+          GestureDetector(
+            onLongPress: () => messageMenu(m),
+            child: Container(
+              margin: const EdgeInsets.only(top: 8),
+              constraints: BoxConstraints(
+                maxWidth:
+                    MediaQuery.sizeOf(context).width * (mine ? 0.78 : 0.91),
+              ),
+              decoration: mine
+                  ? glass(color: lime, radius: 20)
+                  : digest
+                  ? glass()
+                  : null,
+              padding: mine || digest
+                  ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+                  : EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (m['image'] != null)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        base64Decode(m['image']),
+                        height: 155,
+                      ),
+                    ),
+                  if (mine)
+                    Text(
+                      text == recap ? '生成本次对话的晚报' : text,
+                      style: style(font, ink).copyWith(height: 1.6),
+                    )
+                  else
+                    prose(text),
+                ],
+              ),
             ),
           ),
           if (!mine && m['meta'] != null)
@@ -721,6 +618,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                     color: muted,
                   ),
                 ),
+                IconButton(
+                  tooltip: '收藏或引用',
+                  onPressed: () => messageMenu(m),
+                  icon: const Icon(Icons.more_horiz, color: muted, size: 21),
+                ),
                 if (n == items.length - 1 &&
                     !busy &&
                     !isAgent &&
@@ -741,8 +643,9 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
   }
 
   Widget conversation() => ListView.builder(
+    key: ObjectKey(current),
     controller: scroll,
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+    padding: EdgeInsets.fromLTRB(20, insetTop + 6, 20, chatEnd),
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     itemCount: items.length + 1,
     itemBuilder: (context, i) {
@@ -763,39 +666,33 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       return const SizedBox.shrink();
     },
   );
-  Widget chatCompanion() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 18),
-    child: Row(
-      children: [
-        pet(59),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            recording
-                ? '我在听…'
-                : speaking >= 0
-                ? '正在朗读'
-                : busy
-                ? '正在思考…'
-                : '摸摸我 · 长按互动',
-            style: style(13, muted),
-          ),
-        ),
-        if (isAgent && !busy)
-          IconButton(
-            tooltip: '远程会话',
-            onPressed: () => resources('远程会话', '/api/sessions'),
-            icon: const Icon(Icons.cloud_outlined, color: lime),
-          ),
-      ],
-    ),
-  );
   Widget compose() {
     final ready = input.text.trim().isNotEmpty || photo.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
+          if (replyQuote.isNotEmpty)
+            frost(
+              Row(
+                children: [
+                  const SizedBox(width: 14),
+                  const Icon(Icons.format_quote, color: lime),
+                  Expanded(
+                    child: Text(
+                      replyQuote,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() => replyQuote = ''),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
           if (photo.isNotEmpty)
             Row(
               children: [
@@ -806,108 +703,77 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                 ),
               ],
             ),
-          Container(
-            decoration: glass(radius: 32, color: const Color(0xff1b2225)),
-            padding: const EdgeInsets.all(7),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: busy
-                      ? null
-                      : () {
-                          if (online) {
-                            call('photo');
-                          } else {
-                            settings();
-                          }
-                        },
-                  icon: const Icon(Icons.add_rounded, size: 27),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: input,
-                    maxLines: 4,
-                    minLines: 1,
-                    style: style(16),
-                    decoration: InputDecoration.collapsed(
-                      hintText: recording
-                          ? '正在聆听…'
-                          : isAgent
-                          ? (busy ? '追加指令…' : '交给 Hermes…')
-                          : '和小趴菜说说话…',
-                      hintStyle: style(15, muted),
-                    ),
-                  ),
-                ),
-                if (!busy && !recording)
-                  IconButton(
-                    onPressed: mic,
-                    icon: const Icon(
-                      Icons.mic_none_rounded,
-                      size: 21,
-                      color: Colors.white70,
-                    ),
-                  ),
-                round(
-                  busy || recording
-                      ? Icons.stop_rounded
-                      : ready
-                      ? Icons.arrow_upward_rounded
-                      : Icons.graphic_eq_rounded,
-                  busy
-                      ? interrupt
-                      : recording
-                      ? stopMic
-                      : ready
-                      ? () => send()
-                      : enterVoice,
-                  bright: true,
-                  label: busy || recording
-                      ? '停止'
-                      : ready
-                      ? '发送'
-                      : '语音对话',
-                ),
-              ],
-            ),
-          ),
-          if (MediaQuery.viewInsetsOf(context).bottom == 0)
+          frost(
             Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(7),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  nav(Icons.chat_bubble_outline_rounded, '聊天', () {
-                    if (items.isNotEmpty) bottom();
-                  }, true),
-                  if (isAgent)
-                    nav(Icons.hub_outlined, '工作台', hub)
-                  else
-                    nav(Icons.auto_awesome_outlined, '灵感', library),
-                  nav(Icons.tune_rounded, '设置', settings),
+                  IconButton(
+                    onPressed: busy
+                        ? null
+                        : () {
+                            if (online) {
+                              call('photo');
+                            } else {
+                              models();
+                            }
+                          },
+                    icon: const Icon(Icons.add_rounded, size: 27),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: input,
+                      maxLines: MediaQuery.sizeOf(context).height < 700 ? 2 : 4,
+                      minLines: 1,
+                      style: style(16),
+                      decoration: InputDecoration.collapsed(
+                        hintText: recording
+                            ? '正在聆听…'
+                            : isAgent
+                            ? (busy ? '追加指令…' : '交给 Hermes…')
+                            : '和小趴菜说说话…',
+                        hintStyle: style(15, muted),
+                      ),
+                    ),
+                  ),
+                  if (!busy && !recording)
+                    IconButton(
+                      onPressed: mic,
+                      icon: const Icon(
+                        Icons.mic_none_rounded,
+                        size: 21,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  round(
+                    busy || recording
+                        ? Icons.stop_rounded
+                        : ready
+                        ? Icons.arrow_upward_rounded
+                        : Icons.graphic_eq_rounded,
+                    busy
+                        ? interrupt
+                        : recording
+                        ? stopMic
+                        : ready
+                        ? () => send()
+                        : enterVoice,
+                    bright: true,
+                    label: busy || recording
+                        ? '停止'
+                        : ready
+                        ? '发送'
+                        : '语音对话',
+                  ),
                 ],
               ),
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget nav(
-    IconData icon,
-    String title,
-    VoidCallback fn, [
-    bool active = false,
-  ]) => TextButton.icon(
-    style: TextButton.styleFrom(
-      foregroundColor: active ? lime : muted,
-      backgroundColor: active ? lime.withValues(alpha: .09) : null,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-    ),
-    onPressed: fn,
-    icon: Icon(icon, size: 19),
-    label: Text(title),
-  );
   Widget drawer() {
     final list = history.where(
       (c) => c['items'].any(
@@ -1194,78 +1060,125 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
+    final keys = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       key: scaffold,
       drawer: voice ? null : drawer(),
       body: LayoutBuilder(
         builder: (context, b) {
-          final hero = items.isEmpty || voice;
-          final height = voice
-              ? b.maxHeight * .69
-              : b.maxHeight < 740
-              ? math.max(
-                  260.0,
-                  b.maxHeight - MediaQuery.paddingOf(context).bottom - 277,
-                )
-              : math.max(300.0, b.maxHeight + top - 371);
-          return Stack(
-            children: [
-              if (hero)
+          final voiceHeight = b.maxHeight * .67;
+          if (voice)
+            return Stack(
+              children: [
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: height,
+                  height: voiceHeight,
+                  child: const Aurora(),
+                ),
+                voiceView(),
+                Positioned(
+                  top: MediaQuery.paddingOf(context).top + 65,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: pet(math.min(b.maxWidth * .61, b.maxHeight * .33)),
+                  ),
+                ),
+              ],
+            );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: math.max(310, b.maxHeight * .65),
+                child: Opacity(
+                  opacity: section == 0 && items.isEmpty
+                      ? .88
+                      : section == 0
+                      ? .12
+                      : .34,
                   child: motion
                       ? const Aurora()
                       : Image.asset(art, fit: BoxFit.cover),
                 ),
-              if (voice)
-                voiceView()
+              ),
+              if (section == 0)
+                (items.isEmpty ? landing() : conversation())
+              else if (section == 1)
+                archivePage()
+              else if (section == 2)
+                inspiration()
+              else if (section == 3)
+                tasks()
               else
-                SafeArea(
-                  child: Column(
-                    children: [
-                      bar(),
-                      if (items.isNotEmpty &&
-                          showPet &&
-                          MediaQuery.viewInsetsOf(context).bottom == 0 &&
-                          approval == null)
-                        chatCompanion(),
-                      if (isAgent && bound && (busy || run != null))
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: b.maxHeight * .39,
-                          ),
-                          child: SingleChildScrollView(child: taskBar()),
-                        ),
-                      Expanded(
-                        child: items.isNotEmpty
-                            ? conversation()
-                            : MediaQuery.viewInsetsOf(context).bottom > 0
-                            ? const SizedBox()
-                            : home(),
-                      ),
-                      compose(),
-                    ],
-                  ),
-                ),
-              if (hero && MediaQuery.viewInsetsOf(context).bottom == 0)
+                more(),
+              if (section == 0 &&
+                  items.isNotEmpty &&
+                  upwards &&
+                  b.maxHeight > chatEnd + 130)
                 Positioned(
-                  top: top + 43,
+                  bottom: chatEnd,
                   left: 0,
                   right: 0,
-                  height: math.max(90.0, height - top - 115),
                   child: Center(
-                    child: pet(
-                      math.min(
-                        b.maxWidth * .63,
-                        math.max(90.0, height - top - 116),
+                    child: frost(
+                      IconButton(
+                        tooltip: '回到最新消息',
+                        onPressed: bottom,
+                        icon: const Icon(
+                          Icons.arrow_downward_rounded,
+                          size: 20,
+                        ),
                       ),
                     ),
                   ),
                 ),
+              Positioned(top: 0, left: 0, right: 0, child: toolbar()),
+              if (!keys)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 44,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Color(0xbf090e10)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned(
+                bottom: keys ? 0 : MediaQuery.paddingOf(context).bottom,
+                left: 0,
+                right: 0,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (section == 0 &&
+                        isAgent &&
+                        bound &&
+                        (busy || run != null))
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: b.maxHeight * .39,
+                        ),
+                        child: SingleChildScrollView(child: taskBar()),
+                      ),
+                    if (section == 0) compose(),
+                    if (!keys) dock(),
+                  ],
+                ),
+              ),
             ],
           );
         },

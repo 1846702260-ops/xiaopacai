@@ -88,14 +88,43 @@ void main() {
     await t.pump(const Duration(milliseconds: 650));
     await snap('Chat');
     expect(find.textContaining('月亮下班'), findsOneWidget);
+    Future<void> tap(Finder f) async {
+      await t.tap(f);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 520));
+    }
+
+    await tap(find.byTooltip('收藏或引用'));
+    await tap(find.text('收藏到资料'));
+    await tap(find.byTooltip('资料'));
+    await tap(find.text('收藏'));
+    await snap('Archive');
+    await tap(find.byTooltip('灵感'));
+    await snap('Ideas');
+    await tap(find.byTooltip('任务'));
+    await tap(find.text('新建待办'));
+    await t.enterText(find.byType(TextFormField).last, '整理旅行清单');
+    await tap(find.text('保存'));
+    await snap('Tasks');
+    await tap(find.byType(Checkbox).first);
+    await tap(find.byTooltip('更多'));
+    await snap('More');
+    await tap(find.text('模型与连接'));
+    await snap('Models');
+    await tap(find.text('OpenAI · GPT-5 mini'));
+    expect(find.text('测试模型'), findsOneWidget);
+    await tap(find.text('高'));
+    await snap('Model');
+    await tap(find.byIcon(Icons.close).last);
     await t.tap(find.text('设置'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
-    expect(find.text('保存连接'), findsOneWidget);
+    expect(find.text('宠物待机动画'), findsOneWidget);
     await snap("Settings");
     await t.tap(find.byIcon(Icons.close).first);
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
+    await tap(find.byTooltip('聊天'));
     await native('config', {'model': 'test'});
     await t.tap(find.byTooltip('语音对话'));
     await t.pump();
@@ -111,7 +140,8 @@ void main() {
     expect(messages.last['action'], 'speak');
     await t.tap(find.byIcon(Icons.call_end_rounded));
     await t.pump();
-    await t.tap(find.byTooltip("新对话"));
+    await tap(find.byTooltip("更多操作"));
+    await tap(find.text("新对话"));
     await t.pump();
     await native("config", {
       "model": "Hermes Agent",
@@ -119,7 +149,7 @@ void main() {
       "url": "https://example.com",
     });
     await snap("Agent");
-    await t.tap(find.text("工作台"));
+    await tap(find.text("工作台"));
     await t.pump();
     await snap("Hub");
     expect(find.text("工具集"), findsOneWidget);

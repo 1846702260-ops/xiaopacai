@@ -6,7 +6,7 @@ import struct
 import zipfile
 from pathlib import Path
 
-path = Path("Pacai.ipa")
+path = Path("小趴菜_v2.2.0.ipa")
 assert (
     hashlib.sha256(path.read_bytes()).hexdigest()
     == Path("SHA256SUMS").read_text().split()[0]
@@ -16,7 +16,7 @@ with zipfile.ZipFile(path) as ipa:
     root = "Payload/Runner.app/"
     info = plistlib.loads(ipa.read(root + "Info.plist"))
     assert info["CFBundleIdentifier"] == "com.xiaopacai.pocket"
-    assert info["CFBundleShortVersionString"] == "2.1.0"
+    assert info["CFBundleShortVersionString"] == "2.2.0"
     assert info["CFBundleDisplayName"] == "小趴菜"
     for file in (
         "Runner",

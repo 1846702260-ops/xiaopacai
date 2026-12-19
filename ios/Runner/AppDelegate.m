@@ -28,12 +28,37 @@
       (FlutterViewController *)self.window.rootViewController;
   channel = [FlutterMethodChannel methodChannelWithName:@"pocket"
                                         binaryMessenger:vc.binaryMessenger];
-  __weak AppDelegate *weakSelf=self;
+  __weak AppDelegate *weakSelf = self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        if ([call.method isEqual:@"share"]) {
+          UIActivityViewController *vc = [[UIActivityViewController alloc]
+              initWithActivityItems:@[ call.arguments ]
+              applicationActivities:nil];
+          [weakSelf.window.rootViewController presentViewController:vc
+                                                           animated:YES
+                                                         completion:nil];
+          result(nil);
+          return;
+        }
+        if ([call.method isEqual:@"profileKey"]) {
+          for (NSDictionary *row in weakSelf.profiles) {
+            if ([row[@"id"] isEqual:call.arguments[@"id"]] &&
+                [row[@"url"] isEqual:call.arguments[@"url"]] &&
+                [row[@"mode"] isEqual:call.arguments[@"mode"]]) {
+              result(row[@"key"]);
+              return;
+            }
+          }
+          result(nil);
+          return;
+        }
         if ([call.method isEqual:@"gatewayKey"]) {
           NSDictionary *c = weakSelf.credentials;
-          result([c[@"mode"] isEqual:@"hermes"] && [c[@"url"] isEqual:call.arguments] ? c[@"key"] : nil);
+          result([c[@"mode"] isEqual:@"hermes"] &&
+                         [c[@"url"] isEqual:call.arguments]
+                     ? c[@"key"]
+                     : nil);
           return;
         }
         [weakSelf handle:call.arguments];
@@ -102,7 +127,7 @@
     (__bridge id)kSecAttrAccount : @"provider"
   };
 }
-- (NSDictionary *)credentials {
+- (NSDictionary *)vault {
   NSMutableDictionary *q = self.keyQuery.mutableCopy;
   q[(__bridge id)kSecReturnData] = @YES;
   CFTypeRef raw = NULL;
@@ -112,7 +137,54 @@
                                          options:0
                                            error:nil];
 }
-- (void)save:(NSDictionary *)p {
+- (NSArray *)profiles {
+  NSDictionary *old = self.vault;
+  if (old[@"profiles"])
+    return old[@"profiles"];
+  if (!old[@"key"])
+    return @[];
+  NSMutableDictionary *entry = old.mutableCopy;
+  entry[@"id"] = @"legacy";
+  return @[ entry ];
+}
+- (NSDictionary *)credentials {
+  return self.profiles.firstObject;
+}
+- (void)sendConfig {
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSDictionary *p in self.profiles) {
+    NSMutableDictionary *row = p.mutableCopy;
+    [row removeObjectForKey:@"key"];
+    [rows addObject:row];
+  }
+  NSMutableDictionary *active =
+      [rows.firstObject mutableCopy] ?: [NSMutableDictionary dictionary];
+  active[@"profiles"] = rows;
+  [self emit:@"config" value:active];
+}
+- (void)save:(NSDictionary *)entry {
+  NSMutableArray *rows = self.profiles.mutableCopy;
+  NSString *pid = entry[@"id"] ?: NSUUID.UUID.UUIDString;
+  NSDictionary *selected = nil;
+  for (NSDictionary *row in rows.copy) {
+    if ([row[@"id"] isEqual:pid]) {
+      selected = row;
+      [rows removeObject:row];
+    }
+  }
+  if ([entry[@"action"] isEqual:@"activate"]) {
+    if (!selected) {
+      [self emit:@"saved" value:@NO];
+      return;
+    }
+    [rows insertObject:selected atIndex:0];
+  } else if (![entry[@"action"] isEqual:@"remove"]) {
+    NSMutableDictionary *profile = entry.mutableCopy;
+    profile[@"id"] = pid;
+    [rows insertObject:profile atIndex:0];
+  }
+  NSDictionary *p = @{@"profiles" : rows};
+
   NSDictionary *q = self.keyQuery;
   NSDictionary *v = @{
     (__bridge id)kSecValueData : [NSJSONSerialization dataWithJSONObject:p
@@ -146,6 +218,8 @@
       forHTTPHeaderField:@"Authorization"];
   NSMutableDictionary *body =
       [@{@"model" : c[@"model"], @"messages" : p[@"messages"]} mutableCopy];
+  if ([p[@"options"] isKindOfClass:NSDictionary.class])
+    [body addEntriesFromDictionary:p[@"options"]];
   if ([p[@"stream"] boolValue])
     body[@"stream"] = @YES;
   req.HTTPBody = [NSJSONSerialization dataWithJSONObject:body
@@ -353,10 +427,9 @@
   }
   NSString *a = p[@"action"];
   if ([a isEqual:@"load"]) {
-    NSMutableDictionary *c = self.credentials.mutableCopy;
-    [c removeObjectForKey:@"key"];
-    [self emit:@"config" value:c ?: @{}];
-  } else if ([a isEqual:@"save"])
+    [self sendConfig];
+  } else if ([a isEqual:@"save"] || [a isEqual:@"remove"] ||
+             [a isEqual:@"activate"])
     [self save:p];
   else if ([a isEqual:@"clear"]) {
     OSStatus status = SecItemDelete((__bridge CFDictionaryRef)self.keyQuery);
@@ -385,7 +458,9 @@
                                            error:nil];
       AVSpeechUtterance *voice =
           [AVSpeechUtterance speechUtteranceWithString:p[@"text"]];
-      if (p[@"rate"]) voice.rate = AVSpeechUtteranceDefaultSpeechRate * [p[@"rate"] floatValue];
+      if (p[@"rate"])
+        voice.rate =
+            AVSpeechUtteranceDefaultSpeechRate * [p[@"rate"] floatValue];
       voice.voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"zh-CN"];
       [speaker speakUtterance:voice];
     }

@@ -6,11 +6,6 @@ extension Preferences on _StudioState {
       notice('请先结束当前操作');
       return;
     }
-    var agent = !online || isAgent;
-    var address = config['url']?.toString() ?? '';
-    var model = config['model']?.toString() ?? 'gpt-4o-mini';
-    var secret = '', report = '';
-    bool testing = false, verified = false;
     Widget group(String label, List<Widget> widgets) => Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Column(
@@ -49,9 +44,9 @@ extension Preferences on _StudioState {
           }) => Padding(
             padding: const EdgeInsets.only(top: 12),
             child: TextFormField(
-              key: ValueKey('$agent$label'),
+              key: ValueKey(label),
               initialValue: initial,
-              enabled: !testing,
+
               obscureText: password,
               autocorrect: false,
               enableSuggestions: false,
@@ -61,14 +56,7 @@ extension Preferences on _StudioState {
                 hintText: hint,
                 contentPadding: const EdgeInsets.all(14),
               ),
-              onChanged: (v) {
-                update(v);
-                if (report.isNotEmpty)
-                  redraw(() {
-                    report = '';
-                    verified = false;
-                  });
-              },
+              onChanged: update,
             ),
           );
           Widget toggle(
@@ -83,155 +71,18 @@ extension Preferences on _StudioState {
             value: on,
             onChanged: (v) => set(() => update(v)),
           );
-          Future<void> connect(bool save) async {
-            redraw(() {
-              report = '';
-              verified = false;
-              testing = true;
-            });
-            Hermes? api;
-            try {
-              var root = agent ? gatewayRoot(address) : address.trim();
-              if (!agent) {
-                gatewayRoot(root);
-                if (root.endsWith('/v1')) root += '/chat/completions';
-                if (model.trim().isEmpty)
-                  throw const FormatException('请填写模型名称');
-              }
-              var key = secret.trim();
-              if (key.isEmpty && agent && isAgent && config['url'] == root)
-                key = await storedKey(root);
-              if (key.isEmpty || key.contains(RegExp(r'\s')))
-                throw const FormatException('请填写有效的访问密钥');
-              if (!save) {
-                api = Hermes(root, key);
-                final result = await api.probe();
-                if (ctx.mounted)
-                  redraw(() {
-                    verified = true;
-                    report = '已验证 · ${result["model"] ?? "Hermes"} · 支持任务状态查询';
-                  });
-                return;
-              }
-              if (!ctx.mounted) return;
-              saving = true;
-              call('save', {
-                'url': root,
-                'key': key,
-                'model': agent ? 'Hermes Agent' : model.trim(),
-                'mode': agent ? 'hermes' : 'chat',
-              });
-              Navigator.pop(ctx);
-            } catch (e) {
-              if (ctx.mounted) redraw(() => report = friendly(e));
-            } finally {
-              api?.close();
-              if (ctx.mounted) redraw(() => testing = false);
-            }
-          }
-
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              group('服务连接', [
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Hermes Agent')),
-                    ButtonSegment(value: false, label: Text('通用模型')),
-                  ],
-                  selected: {agent},
-                  onSelectionChanged: testing
-                      ? null
-                      : (v) => redraw(() {
-                          agent = v.first;
-                          secret = '';
-                          report = '';
-                          verified = false;
-                          address = agent == isAgent && online
-                              ? config['url']
-                              : agent
-                              ? ''
-                              : 'https://api.openai.com/v1/chat/completions';
-                          model = !isAgent && online
-                              ? config['model']
-                              : 'gpt-4o-mini';
-                        }),
-                ),
-                const SizedBox(height: 13),
-                Text(
-                  agent
-                      ? '连接你部署的 Hermes API Server。任务和工具在网关主机上执行，仅连接可信服务。'
-                      : 'Chat Completions · 仅发送最近 16 条消息与所含图片。',
-                  style: style(13, muted),
-                ),
-                field(
-                  agent ? '网关地址' : 'HTTPS 接口地址',
-                  address,
-                  (v) => address = v.trim(),
-                  hint: agent ? 'https://hermes.example.com' : null,
-                ),
-                if (!agent) field('模型名称', model, (v) => model = v),
-                field(
-                  agent ? 'API_SERVER_KEY' : 'API Key',
-                  secret,
-                  (v) => secret = v,
-                  password: true,
-                  hint: agent && isAgent ? '同一地址可留空沿用原密钥' : '存入 iOS 钥匙串',
-                ),
-                if (report.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Text(
-                      report,
-                      style: style(13, verified ? lime : Colors.orangeAccent),
-                    ),
-                  ),
-                gap,
-                Row(
-                  children: [
-                    if (agent) ...[
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: testing ? null : () => connect(false),
-                          child: Text(testing ? '检测中…' : '测试连接'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: testing ? null : () => connect(true),
-                        child: const Text('保存连接'),
-                      ),
-                    ),
-                  ],
-                ),
-                if (agent)
-                  const ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: Text(
-                      '如何接入自己的 Hermes？',
-                      style: TextStyle(fontSize: 14),
-                    ),
-                    children: [
-                      SelectableText(
-                        '在 Hermes 主机的 ~/.hermes/.env 中添加 API_SERVER_ENABLED=true，设置 API_SERVER_KEY，启动或重启 gateway。默认监听 127.0.0.1:8642。通过可信 HTTPS 反向代理或私网 HTTPS 域名提供访问，手机上不要填 localhost。\n\n测试连接会读取 /v1/models 和 /v1/capabilities。仅支持 Chat Completions 的旧版可选通用模型。',
-                      ),
-                    ],
-                  ),
-                if (online)
-                  TextButton(
-                    onPressed: () async {
-                      if (await confirm('移除密钥并断开连接？') && ctx.mounted) {
-                        call('clear');
-                        open();
-                        Navigator.pop(ctx);
-                      }
-                    },
-                    child: const Text('断开连接并移除密钥'),
-                  ),
-              ]),
+              rowCard(
+                Icons.auto_awesome_outlined,
+                '模型与连接',
+                online ? profileLabel(config) : '添加 Hermes 或通用模型',
+                () {
+                  Navigator.pop(ctx);
+                  models();
+                },
+              ),
               group('宠物与聊天', [
                 Row(
                   children: [
@@ -324,7 +175,7 @@ extension Preferences on _StudioState {
                 ),
               ]),
               Center(
-                child: Text('小趴菜  2.1  ·  Flutter', style: style(12, muted)),
+                child: Text('小趴菜  v2.2.0  ·  Flutter', style: style(12, muted)),
               ),
             ],
           );
@@ -384,6 +235,7 @@ extension Preferences on _StudioState {
               onTap: () {
                 Navigator.pop(ctx);
                 if (items.isNotEmpty) {
+                  jump(0);
                   send(recap);
                 } else {
                   notice('先聊几句吧');

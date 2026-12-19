@@ -51,6 +51,7 @@ extension AgentActions on _StudioState {
           '/v1/runs',
           requestId: chat['request'],
           body: {
+            ...optionsFor(config),
             'input': m['image'] == null
                 ? m['content']
                 : [
@@ -91,7 +92,7 @@ extension AgentActions on _StudioState {
         switch (kind) {
           case 'message.delta':
             partial += data['delta']?.toString() ?? '';
-            bottom();
+            if (!upwards) bottom();
           case 'tool.started':
           case 'tool.completed':
             if (!progress) break;
@@ -432,7 +433,7 @@ extension AgentActions on _StudioState {
                       } else {
                         Navigator.pop(ctx);
                         if (path == '/v1/skills') {
-                          input.text = '请使用「${row['name']}」技能，帮我';
+                          composeDraft('请使用「${row['name']}」技能，帮我');
                         } else {
                           sheet(
                             row['name'] ?? '工具集',

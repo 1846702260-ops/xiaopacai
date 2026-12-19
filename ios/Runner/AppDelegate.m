@@ -224,9 +224,20 @@
     }
   }]];
 }
+- (void)loadPhotos:(NSArray<PHPickerResult *> *)results index:(NSUInteger)index {
+  if (index >= results.count) return;
+  [results[index].itemProvider loadObjectOfClass:UIImage.class completionHandler:^(id image, NSError *error) {
+    [self sendImage:image];
+    [self loadPhotos:results index:index + 1];
+  }];
+}
 - (void)picker:(PHPickerViewController *)picker
     didFinishPicking:(NSArray<PHPickerResult *> *)results {
   [picker dismissViewControllerAnimated:YES completion:nil];
+  if (results.count > 1) {
+    [self loadPhotos:results index:0];
+    return;
+  }
   NSItemProvider *provider = results.firstObject.itemProvider;
   if (!provider) return;
   if ([provider hasItemConformingToTypeIdentifier:UTTypeMovie.identifier]) {
@@ -584,6 +595,8 @@
   }
   if ([action isEqual:@"photo"] || [action isEqual:@"video"]) {
     PHPickerConfiguration *config = [PHPickerConfiguration new];
+    config.selectionLimit = [action isEqual:@"video"] ? 1 : 6;
+    if (config.selectionLimit > 1) config.selection = PHPickerConfigurationSelectionOrdered;
     config.filter = [action isEqual:@"video"] ? PHPickerFilter.videosFilter : PHPickerFilter.imagesFilter;
     PHPickerViewController *picker =
         [[PHPickerViewController alloc] initWithConfiguration:config];

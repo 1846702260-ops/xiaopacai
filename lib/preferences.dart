@@ -250,7 +250,7 @@ extension Preferences on _StudioState {
               ]),
               group('本机数据 · ${history.length} 段对话', [
                 Text(
-                  '偏好自动保存在本机。删除本地记录不会删除 Hermes 主机上的会话。',
+                  '偏好自动保存在本机。删除本地记录不会删除 Hermes 或 nanoMuse 上的会话。',
                   style: style(13, muted),
                 ),
                 TextButton(
@@ -261,6 +261,8 @@ extension Preferences on _StudioState {
                     }
                     if (await confirm('清空本机聊天记录？') && ctx.mounted) {
                       history.clear();
+                      spaces.clear();
+                      photoCache.clear();
                       open();
                       persist();
                       Navigator.pop(ctx);
@@ -273,7 +275,7 @@ extension Preferences on _StudioState {
                 ),
               ]),
               Center(
-                child: Text('小趴菜  v2.3.1  ·  Flutter', style: style(12, muted)),
+                child: Text('小趴菜  v2.4.0  ·  Flutter', style: style(12, muted)),
               ),
             ],
           );

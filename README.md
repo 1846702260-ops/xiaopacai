@@ -1,20 +1,31 @@
-# 小趴菜 v2.3.1 · Hermes Agent for iPhone
+# 小趴菜 v2.4.0 · Hermes Agent 与 nanoMuse for iPhone
 
-[下载小趴菜_v2.3.1.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.3.1.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
+[下载小趴菜_v2.4.0.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.4.0.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
 
 Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证书与描述文件签名，确保签名工具同时处理 App.framework 和 Flutter.framework。升级建议保持原签名团队和包名。旧版通用模型配置可继续使用，点宠物下方的名字即可管理多个连接。
 
 ## 聊天快捷操作
 
-右滑或轻点左上角打开抽屉，左滑或轻点露出的页面关闭。输入框「＋」打开附件面板，可拍照、选相册图片、复用最近发送的图片、导入文本文件或从视频等距提取四帧拼图。轻点「显示最近照片和视频」授权预览近期缩略图，可仅开放部分照片。未授权时仍可通过「查看全部」使用系统选择器。每次可附一张图片，发送前可以移除。视频在设备上处理，原片与声音不会发给模型。
+右滑或轻点左上角打开抽屉，左滑或轻点露出的页面关闭。输入框「＋」打开附件面板，可拍照、选相册图片、复用最近发送的图片、导入文本文件或从视频等距提取四帧拼图。轻点「显示最近照片和视频」授权预览近期缩略图，可仅开放部分照片。未授权时仍可通过「查看全部」使用系统选择器。每次最多可附六张图片，发送前可分别移除，发送前后均可点开缩放、横滑切换。纯图片消息不附加文字，模型需支持相应的图片数量和格式。视频在设备上处理，原片与声音不会发给模型。
 
 麦克风左边的叠层图标用于切换已保存的模型，选中项带勾。切换会新建对话并保留待发内容。离线时也能先选图片，发送前需接入支持图片的模型。
 
 <p><img src="docs/Drawer.png" width="31%" alt="推移抽屉"> <img src="docs/Attachments.png" width="31%" alt="附件面板"> <img src="docs/QuickModels.png" width="31%" alt="模型切换"></p>
 
+## nanoMuse 工作台
+
+小趴菜通过 HTTPS 复用 [nanoMuse 1.0.11 官方运行时](https://github.com/nano-muse/nanoMuse/tree/85b5b789224bc308ec37446fdecffdcc2afab07e)（GPL-3.0-or-later）。服务端独立部署，Flutter 客户端通过 App API 与它通信。IPA 中不包含 Python 运行时。
+
+1. 参阅[自托管文档](https://github.com/nano-muse/nanoMuse/blob/85b5b789224bc308ec37446fdecffdcc2afab07e/docs/self-hosting.md)，部署 app 服务，配置模型和 NANOMUSE_SERVER_TOKEN，使用受信任证书的 HTTPS 反向代理。只连接你信任的服务器。
+2. 点抽屉「nanoMuse」，输入服务根地址（例如 https://muse.example.com ）和服务令牌。不要把令牌放在网址中。测试会读取会话列表。保存后令牌留在 iOS 钥匙串。使用已有连接时，在叠层按钮切换即可。
+3. 在聊天页发消息会创建独立旁聊。要延续已有主聊天，请在「工作台 → 远程会话」打开目标会话。支持图片上传、查看处理状态、一次性审批与停止。离开页面后服务端可能继续运行，重新打开远程会话即可刷新最近 100 条事件。远端历史中未缓存的附件显示占位文字。
+4. 从动态、点子和目标进入相应服务端列表。在工作台管理长期记忆和目标、创建每日 08:00 提醒（服务端时区）、查看技能和文件路径、将点子或技能带入聊天。使用服务时，消息、附件和需要保存的资料会发送至所选运行时。抽屉空间只在本机归类对话，删除空间保留原对话。
+
+<p><img src="docs/DraftPhotos.png" width="31%" alt="多图草稿"> <img src="docs/NanoMuse.png" width="31%" alt="nanoMuse 工作台"></p>
+
 ## 五个页面
 
-参考 [Muse from Meta 的公开页面](https://apps.apple.com/us/app/id6760173601) 中的灵感、任务和审批功能，结合 Hermes 与本地笔记设计了五个入口。点悬浮底栏切换，滚动时能透过磨砂栏看到后方内容。
+参考 [Muse from Meta 的公开页面](https://apps.apple.com/us/app/id6760173601) 中的灵感、任务和审批功能，结合 Hermes 与本地笔记设计了五个入口。点按或在悬浮底栏横滑切换，滚动时能透过磨砂栏看到后方内容。
 
 - 聊天 · 在顶栏与宠物互动，引用消息、复制代码、分享文字或保存收藏。
 - 动态 · 回看本机对话与目标进展。点击继续聊，或点爱心收藏内容。这里没有接入外部新闻源。
@@ -81,3 +92,6 @@ bash build.sh
 
 
 **iPhone 模拟器**　[交互检查](https://github.com/1846702260-ops/xiaopacai/actions/workflows/simulator.yml) 使用单独的测试入口，点按聊天编辑器后等待四秒，检查系统键盘高度与焦点，并用测试值验证钥匙串。发布包只使用 lib/main.dart 入口。
+
+
+**nanoMuse 协议联调**　在安装了上述 nanoMuse 版本及其依赖的独立 Python 环境中运行 `python tool/nanomuse_fixture.py`，并将 Dart 加入 PATH。测试仅在本机临时端口启动官方运行时，使用临时目录、随机令牌和 MockLLM，验证会话、纯图片、目标、记忆、提醒和列表端点。

@@ -7,11 +7,14 @@ import 'package:flutter/services.dart';
 import 'scene.dart';
 import 'pet.dart';
 import 'hermes.dart';
+import 'nanomuse.dart';
 import 'dart:io';
 part 'preferences.dart';
 part 'agent.dart';
 part 'models.dart';
 part 'pages.dart';
+part 'photos.dart';
+part 'muse.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -198,15 +201,14 @@ class _StudioState extends State<Studio>
     );
   }
 
-  List<dynamic> history = [];
+  List<dynamic> history = [], spaces = [];
+  Data? museApproval;
+
   Data current = {'items': []}, config = {};
   List get items => current['items'];
-  String photo = '',
-      partial = '',
-      persona = '',
-      query = '',
-      prefix = '',
-      error = '';
+  final photoCache = <String, MemoryImage>{};
+  final photos = <String>[];
+  String partial = '', persona = '', query = '', prefix = '', error = '';
   bool busy = false,
       recording = false,
       voice = false,
@@ -335,6 +337,7 @@ class _StudioState extends State<Studio>
       case 'history':
         final data = jsonDecode(v);
         history = data['history'] ?? [];
+        spaces = data['spaces'] ?? [];
         if (input.text.isEmpty && data['newDraft'] is String)
           input.text = data['newDraft'];
         clips = data['clips'] ?? [];
@@ -373,16 +376,16 @@ class _StudioState extends State<Studio>
           notice('已保存到资源库');
         }
       case 'photo':
-        photo = v;
+        attach(v);
       case 'notice':
         notice(v);
       case 'delta':
-        if (busy && !isAgent) {
+        if (busy && !isAgent && !isMuse) {
           partial += v;
           if (!upwards) bottom();
         }
       case 'answer':
-        if (busy && !isAgent) finish(v);
+        if (busy && !isAgent && !isMuse) finish(v);
       case 'error':
         busy = false;
         partial = '';
@@ -408,6 +411,7 @@ class _StudioState extends State<Studio>
     call('persist', {
       'json': jsonEncode({
         'history': history,
+        'spaces': spaces,
         if (items.isEmpty && !recording) 'newDraft': input.text,
         'clips': clips,
         'todos': todos,
@@ -473,6 +477,10 @@ class _StudioState extends State<Studio>
   }
 
   void interrupt() {
+    if (isMuse) {
+      stopMuse();
+      return;
+    }
     if (!isAgent) {
       cancel();
       return;
@@ -485,6 +493,7 @@ class _StudioState extends State<Studio>
   }
 
   void cancel() {
+    museApproval = null;
     releaseAgent();
     token++;
     busy = false;
@@ -497,7 +506,8 @@ class _StudioState extends State<Studio>
   }
 
   void open([Data? chat]) {
-    if (isAgent && busy && run == null) {
+    if ((isAgent && busy && run == null) ||
+        (isMuse && busy && current['museEvent'] == null)) {
       notice('正在取得任务编号，请稍候');
       return;
     }
@@ -508,7 +518,7 @@ class _StudioState extends State<Studio>
     current = chat ?? {'items': []};
     voice = false;
     input.text = current['draft'] ?? '';
-    photo = '';
+    photos.clear();
     query = '';
     refresh();
     bottom();
@@ -531,6 +541,15 @@ class _StudioState extends State<Studio>
 
   void send([String? prompt]) {
     if (busy || saving) return;
+    if (current['museEvent'] != null && museBound) {
+      notice('正在接收上一条回复，草稿已保留');
+      reply();
+      return;
+    }
+    if (!museBound) {
+      notice('请切回原 nanoMuse 连接或新建对话');
+      return;
+    }
     if (run != null) {
       if (bound) {
         resumeRun();
@@ -547,14 +566,14 @@ class _StudioState extends State<Studio>
       notice('上次提交未确认，请先重试或新建对话');
       return;
     }
-    if (prompt != null && (input.text.trim().isNotEmpty || photo.isNotEmpty)) {
+    if (prompt != null && (input.text.trim().isNotEmpty || photos.isNotEmpty)) {
       notice('请先发送输入框中的内容');
       return;
     }
     stopMic();
     var text = prompt ?? input.text.trim();
-    if (text.isEmpty && photo.isEmpty) return;
-    if (photo.isNotEmpty && !online) {
+    if (text.isEmpty && photos.isEmpty) return;
+    if (photos.isNotEmpty && !online) {
       chooseModel();
       return;
     }
@@ -566,10 +585,10 @@ class _StudioState extends State<Studio>
     history.insert(0, current);
     items.add({
       'role': 'user',
-      'content': text.isEmpty ? '请描述这张图片' : text,
-      if (photo.isNotEmpty) 'image': photo,
+      'content': text,
+      if (photos.isNotEmpty) 'images': List.of(photos),
     });
-    photo = '';
+    photos.clear();
     input.clear();
     current.remove('draft');
     draftTimer?.cancel();
@@ -578,6 +597,10 @@ class _StudioState extends State<Studio>
   }
 
   Future<void> reply() async {
+    if (!museBound) {
+      notice("请切回原 nanoMuse 连接");
+      return;
+    }
     if (busy) return;
     if (current['gateway'] != null && !bound) {
       notice('请切回原网关或新建对话');
@@ -591,6 +614,10 @@ class _StudioState extends State<Studio>
     bottom();
     if (haptics) HapticFeedback.lightImpact();
     final id = ++token;
+    if (isMuse) {
+      await museTurn(id);
+      return;
+    }
     if (isAgent) {
       await agentTurn(id);
       return;
@@ -618,15 +645,7 @@ class _StudioState extends State<Studio>
     for (final m in items.skip(math.max(0, items.length - 16))) {
       messages.add({
         'role': m['role'],
-        'content': m['image'] == null
-            ? m['content']
-            : [
-                {'type': 'text', 'text': m['content']},
-                {
-                  'type': 'image_url',
-                  'image_url': {'url': 'data:image/jpeg;base64,${m['image']}'},
-                },
-              ],
+        'content': pictures(m).isEmpty ? m['content'] : visionParts(m),
       });
     }
     call('chat', {
@@ -641,7 +660,7 @@ class _StudioState extends State<Studio>
       models();
       return;
     }
-    if (busy || photo.isNotEmpty || run != null) return;
+    if (busy || photos.isNotEmpty || run != null) return;
     FocusScope.of(context).unfocus();
     stopMic();
     voice = true;
@@ -679,31 +698,26 @@ class _StudioState extends State<Studio>
                 maxWidth:
                     MediaQuery.sizeOf(context).width * (mine ? 0.78 : 0.91),
               ),
-              decoration: mine
+              decoration: mine && text.isEmpty
+                  ? null
+                  : mine
                   ? glass(color: lime, radius: 20)
                   : digest
                   ? glass()
                   : null,
-              padding: mine || digest
+              padding: (mine && text.isNotEmpty) || digest
                   ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
                   : EdgeInsets.zero,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (m['image'] != null)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.memory(
-                        base64Decode(m['image']),
-                        height: 155,
-                      ),
-                    ),
-                  if (mine)
+                  if (pictures(m).isNotEmpty) photoGrid(pictures(m)),
+                  if (mine && text.isNotEmpty)
                     Text(
                       text == recap ? '生成本次对话的晚报' : text,
                       style: style(font, ink).copyWith(height: 1.6),
                     )
-                  else
+                  else if (!mine)
                     prose(text),
                 ],
               ),
@@ -793,19 +807,24 @@ class _StudioState extends State<Studio>
         );
       if (run != null) return const SizedBox.shrink();
       if (items.last['role'] == 'user' &&
+          museBound &&
           (!current.containsKey('gateway') || bound))
         return TextButton.icon(
           onPressed: reply,
           icon: const Icon(Icons.replay),
-          label: Text(error.isEmpty ? '重新发送' : error),
+          label: Text(
+            error.isEmpty
+                ? (current['museEvent'] != null ? '继续接收' : '重新发送')
+                : error,
+          ),
         );
       return const SizedBox.shrink();
     },
   );
   Widget compose() {
-    final ready = input.text.trim().isNotEmpty || photo.isNotEmpty;
+    final ready = input.text.trim().isNotEmpty || photos.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      padding: const EdgeInsets.fromLTRB(15, 5, 15, 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -829,105 +848,103 @@ class _StudioState extends State<Studio>
                 ],
               ),
             ),
-          if (photo.isNotEmpty)
-            Row(
-              children: [
-                Image.memory(base64Decode(photo), height: 64),
-                IconButton(
-                  onPressed: () => setState(() => photo = ''),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
           frost(
             Padding(
-              padding: const EdgeInsets.all(7),
-              child: Row(
+              padding: const EdgeInsets.all(3),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    tooltip: '添加附件',
-                    constraints: const BoxConstraints.tightFor(
-                      width: 40,
-                      height: 44,
-                    ),
-                    onPressed: busy || recording ? null : attachments,
-                    icon: const Icon(Icons.add_rounded, size: 27),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('chat-field'),
-                      focusNode: composerFocus,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      onTap: () {
-                        if (!upwards) bottom();
-                      },
-                      controller: input,
-                      maxLines: MediaQuery.sizeOf(context).height < 700 ? 2 : 4,
-                      minLines: 1,
-                      style: style(16),
-                      decoration: InputDecoration(
-                        filled: false,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 12,
+                  if (photos.isNotEmpty) photoGrid(photos, draft: true),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: '添加附件',
+                        constraints: const BoxConstraints.tightFor(
+                          width: 40,
+                          height: 44,
                         ),
-                        border: InputBorder.none,
-                        hintText: recording
-                            ? '正在聆听…'
-                            : isAgent
-                            ? (busy ? '追加指令…' : '交给 Hermes…')
-                            : '发消息',
-                        hintStyle: style(15, muted),
+                        onPressed: busy || recording ? null : attachments,
+                        icon: const Icon(Icons.add_rounded, size: 27),
                       ),
-                    ),
-                  ),
-                  if (!busy && !recording)
-                    IconButton(
-                      tooltip: '切换模型',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 40,
-                        height: 44,
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('chat-field'),
+                          focusNode: composerFocus,
+                          keyboardType: TextInputType.multiline,
+                          textInputAction: TextInputAction.newline,
+                          onTap: () {
+                            if (!upwards) bottom();
+                          },
+                          controller: input,
+                          maxLines: MediaQuery.sizeOf(context).height < 700
+                              ? 2
+                              : 4,
+                          minLines: 1,
+                          style: style(16),
+                          decoration: InputDecoration(
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 12,
+                            ),
+                            border: InputBorder.none,
+                            hintText: recording
+                                ? '正在聆听…'
+                                : isAgent
+                                ? (busy ? '追加指令…' : '交给 Hermes…')
+                                : '发消息',
+                            hintStyle: style(15, muted),
+                          ),
+                        ),
                       ),
-                      onPressed: chooseModel,
-                      icon: Icon(
-                        Icons.layers_outlined,
-                        color: online ? lime : Colors.white70,
-                        size: 21,
+                      if (!busy && !recording)
+                        IconButton(
+                          tooltip: '切换模型',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 40,
+                            height: 44,
+                          ),
+                          onPressed: chooseModel,
+                          icon: Icon(
+                            Icons.layers_outlined,
+                            color: online ? lime : Colors.white70,
+                            size: 21,
+                          ),
+                        ),
+                      if (!busy && !recording)
+                        IconButton(
+                          tooltip: '语音输入',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 36,
+                            height: 44,
+                          ),
+                          onPressed: mic,
+                          icon: const Icon(
+                            Icons.mic_none_rounded,
+                            size: 21,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      round(
+                        busy || recording
+                            ? Icons.stop_rounded
+                            : ready
+                            ? Icons.arrow_upward_rounded
+                            : Icons.graphic_eq_rounded,
+                        busy
+                            ? interrupt
+                            : recording
+                            ? stopMic
+                            : ready
+                            ? () => send()
+                            : enterVoice,
+                        bright: true,
+                        label: busy || recording
+                            ? '停止'
+                            : ready
+                            ? '发送'
+                            : '语音对话',
                       ),
-                    ),
-                  if (!busy && !recording)
-                    IconButton(
-                      tooltip: '语音输入',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 36,
-                        height: 44,
-                      ),
-                      onPressed: mic,
-                      icon: const Icon(
-                        Icons.mic_none_rounded,
-                        size: 21,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  round(
-                    busy || recording
-                        ? Icons.stop_rounded
-                        : ready
-                        ? Icons.arrow_upward_rounded
-                        : Icons.graphic_eq_rounded,
-                    busy
-                        ? interrupt
-                        : recording
-                        ? stopMic
-                        : ready
-                        ? () => send()
-                        : enterVoice,
-                    bright: true,
-                    label: busy || recording
-                        ? '停止'
-                        : ready
-                        ? '发送'
-                        : '语音对话',
+                    ],
                   ),
                 ],
               ),
@@ -945,135 +962,265 @@ class _StudioState extends State<Studio>
             m['content'].toString().toLowerCase().contains(query.toLowerCase()),
       ),
     );
-    return Drawer(
-      backgroundColor: ink,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              gap,
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      petName,
-                      overflow: TextOverflow.ellipsis,
-                      style: style(24, Colors.white, FontWeight.w600),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '设置',
-                    onPressed: () {
-                      closeMenu();
-                      settings();
-                    },
-                    icon: const Icon(Icons.settings_outlined),
-                  ),
-                ],
-              ),
-              gap,
-              TextField(
-                onChanged: (v) => setState(() => query = v),
-                decoration: const InputDecoration(
-                  hintText: '搜索聊天内容',
-                  prefixIcon: Icon(Icons.search),
-                ),
-              ),
-              gap,
-              Expanded(
-                child: ListView(
-                  children: [
-                    if (query.isEmpty) ...[
-                      for (int i = 0; i < sections.length; i++)
-                        ListTile(
-                          selected: i == section,
-                          selectedTileColor: Colors.white10,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(25),
-                          ),
-                          leading: Icon(symbols[i]),
-                          title: Text(sections[i]),
-                          onTap: () {
-                            closeMenu();
-                            jump(i);
-                          },
+    void go(VoidCallback action) {
+      closeMenu();
+      action();
+    }
+
+    Widget entry(
+      IconData icon,
+      String label,
+      VoidCallback action, {
+      bool selected = false,
+    }) => ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 9),
+      minTileHeight: 43,
+      selected: selected,
+      selectedColor: Colors.white,
+      selectedTileColor: Colors.white10,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      leading: Icon(icon, size: 22),
+      title: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style(17),
+      ),
+      onTap: () => go(action),
+    );
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(9, 9, 0, 6),
+      child: Text(text, style: style(13, muted)),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (backdrop != 1)
+          Opacity(
+            opacity: .23 * haze,
+            child: Image.asset(art, fit: BoxFit.cover),
+          ),
+        ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+            child: Material(
+              color: const Color(0x99040709),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 12, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextButton(
+                        onPressed: () => go(chooseModel),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                petName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: style(24, Colors.white, FontWeight.w600),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: Colors.white,
+                            ),
+                          ],
                         ),
-                      ListTile(
-                        leading: const Icon(Icons.hub_outlined),
-                        title: const Text('模型与连接'),
-                        onTap: () {
-                          closeMenu();
-                          models();
-                        },
                       ),
-                      const Divider(),
-                      heading('我的对话'),
-                    ],
-                    if (list.isEmpty) Text('还没有匹配的对话', style: style(14, muted)),
-                    for (final pin in [true, false])
-                      for (final c in list.where(
-                        (c) => (c['pin'] == true) == pin,
-                      ))
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            pin
-                                ? Icons.push_pin_rounded
-                                : Icons.chat_bubble_outline,
-                            size: 18,
-                            color: pin ? lime : muted,
-                          ),
-                          title: Text(
-                            c['items'][0]['content'],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          onTap: () {
-                            closeMenu();
-                            open(c);
-                          },
-                          trailing: PopupMenuButton<String>(
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'pin',
-                                child: Text(pin ? '取消置顶' : '置顶'),
+                      Expanded(
+                        child: ListView(
+                          padding: EdgeInsets.zero,
+                          children: [
+                            if (query.isEmpty) ...[
+                              label('选项卡'),
+                              for (int i = 0; i < sections.length; i++)
+                                entry(
+                                  symbols[i],
+                                  i == 0 ? '主聊天' : sections[i],
+                                  () => jump(i),
+                                  selected: i == section,
+                                ),
+                              const Divider(height: 24),
+                              label('空间'),
+                              entry(Icons.hub_outlined, '连接器', models),
+                              entry(
+                                Icons.auto_awesome_outlined,
+                                'nanoMuse',
+                                museHub,
                               ),
-                              const PopupMenuItem(
-                                value: 'del',
-                                child: Text('删除'),
+                              for (final space in spaces)
+                                entry(
+                                  Icons.folder_outlined,
+                                  space,
+                                  () => spaceSheet(space),
+                                ),
+                              entry(
+                                Icons.add_box_outlined,
+                                '创建空间',
+                                () => editText('创建空间', '', (v) {
+                                  if (!spaces.contains(v)) spaces.add(v);
+                                }),
                               ),
+                              const Divider(height: 24),
+                              label('旁聊'),
                             ],
-                            onSelected: (v) async {
-                              if (v == 'pin') {
-                                c['pin'] = !pin;
-                              } else if (c['run'] != null ||
-                                  c == current && busy) {
-                                notice('请先结束任务，避免丢失任务编号');
-                              } else if (await confirm('删除这段对话？')) {
-                                history.remove(c);
-                                if (current == c) open();
-                              }
-                              persist();
-                              refresh();
-                            },
-                          ),
+                            if (list.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.all(9),
+                                child: Text(
+                                  query.isEmpty ? '你发起的旁聊会显示在这里' : '没有匹配的对话',
+                                  style: style(14, muted),
+                                ),
+                              ),
+                            for (final pin in [true, false])
+                              for (final c in list.where(
+                                (c) => (c['pin'] == true) == pin,
+                              ))
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    pin
+                                        ? Icons.push_pin_rounded
+                                        : Icons.chat_bubble_outline,
+                                    size: 18,
+                                    color: pin ? lime : muted,
+                                  ),
+                                  title: Text(
+                                    summaryText(c['items'][0]),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onTap: () {
+                                    closeMenu();
+                                    open(c);
+                                  },
+                                  trailing: PopupMenuButton<String>(
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem(
+                                        value: 'pin',
+                                        child: Text(pin ? '取消置顶' : '置顶'),
+                                      ),
+                                      const PopupMenuItem(
+                                        value: 'del',
+                                        child: Text('删除'),
+                                      ),
+                                    ],
+                                    onSelected: (v) async {
+                                      if (v == 'pin') {
+                                        c['pin'] = !pin;
+                                      } else if (c['run'] != null ||
+                                          c == current && busy) {
+                                        notice('请先结束任务，避免丢失任务编号');
+                                      } else if (await confirm('删除这段对话？')) {
+                                        history.remove(c);
+                                        if (current == c) open();
+                                      }
+                                      persist();
+                                      refresh();
+                                    },
+                                  ),
+                                ),
+                          ],
                         ),
-                  ],
+                      ),
+                      Row(
+                        children: [
+                          frost(
+                            IconButton(
+                              tooltip: '设置',
+                              onPressed: () => go(settings),
+                              icon: const Icon(
+                                Icons.settings_outlined,
+                                size: 21,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: frost(
+                              TextField(
+                                onChanged: (v) => setState(() => query = v),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  filled: false,
+                                  hintText: '搜索',
+                                  border: InputBorder.none,
+                                  prefixIcon: Icon(Icons.search, size: 20),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          frost(
+                            IconButton(
+                              tooltip: '新对话',
+                              onPressed: () => go(open),
+                              icon: const Icon(Icons.edit_square, size: 21),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              FilledButton.icon(
-                onPressed: () {
-                  closeMenu();
-                  open();
-                },
-                icon: const Icon(Icons.add),
-                label: const Text('新对话'),
-              ),
-            ],
+            ),
           ),
         ),
+      ],
+    );
+  }
+
+  void spaceSheet(String name) {
+    sheet(
+      name,
+      (c) => Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.add),
+            title: const Text('在空间中新建对话'),
+            onTap: () {
+              Navigator.pop(c);
+              open({'items': [], 'space': name});
+            },
+          ),
+          for (final chat in history.where((e) => e['space'] == name))
+            ListTile(
+              title: Text(summaryText(chat['items'].first), maxLines: 2),
+              onTap: () {
+                Navigator.pop(c);
+                open(chat);
+              },
+            ),
+          if (items.isNotEmpty && current['space'] != name)
+            ListTile(
+              leading: const Icon(Icons.drive_file_move_outline),
+              title: const Text('移入当前对话'),
+              onTap: () {
+                current['space'] = name;
+                persist();
+                Navigator.pop(c);
+              },
+            ),
+          TextButton(
+            onPressed: () async {
+              if (await confirm('删除空间？对话仍会保留。') && c.mounted) {
+                spaces.remove(name);
+                for (final chat in [...history, current]) {
+                  if (chat['space'] == name) chat.remove('space');
+                }
+                persist();
+                refresh();
+                Navigator.pop(c);
+              }
+            },
+            child: const Text('删除空间'),
+          ),
+        ],
       ),
     );
   }
@@ -1122,7 +1269,14 @@ class _StudioState extends State<Studio>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(title, style: style(22, Colors.white, FontWeight.w600)),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style(22, Colors.white, FontWeight.w600),
+                  ),
+                ),
                 trailing?.call(c) ??
                     IconButton(
                       onPressed: () => Navigator.pop(c),
@@ -1409,6 +1563,14 @@ class _StudioState extends State<Studio>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (section == 0 && museApproval != null)
+                        frost(
+                          TextButton.icon(
+                            onPressed: reviewMuse,
+                            icon: const Icon(Icons.shield_outlined),
+                            label: const Text('查看待审批的操作'),
+                          ),
+                        ),
                       if (section == 0 &&
                           isAgent &&
                           bound &&
@@ -1429,12 +1591,12 @@ class _StudioState extends State<Studio>
                         child: ClipRect(
                           child: OverflowBox(
                             alignment: Alignment.topCenter,
-                            minHeight: 69,
-                            maxHeight: 69,
+                            minHeight: 65,
+                            maxHeight: 65,
                             child: IgnorePointer(
                               ignoring: keys,
                               child: Opacity(
-                                opacity: (footer / 69).clamp(0, 1),
+                                opacity: (footer / 65).clamp(0, 1),
                                 child: dock(),
                               ),
                             ),

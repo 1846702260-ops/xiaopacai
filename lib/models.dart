@@ -143,7 +143,11 @@ extension Profiles on _StudioState {
       onSelected: (v) {
         Navigator.pop(c);
         if (v == 'edit') {
-          editModel(row);
+          if (row['mode'] == 'nano') {
+            museSetup(row);
+          } else {
+            editModel(row);
+          }
         } else {
           switchProfile(row, remove: true);
         }
@@ -152,11 +156,11 @@ extension Profiles on _StudioState {
   );
   void newModelChat() {
     final draft = input.value;
-    final image = photo;
+    final images = List.of(photos);
     final quote = replyQuote;
     open();
     input.value = draft;
-    photo = image;
+    photos.addAll(images);
     replyQuote = quote;
     refresh();
   }
@@ -170,7 +174,7 @@ extension Profiles on _StudioState {
         children: [
           Text(
             profiles.isEmpty
-                ? (photo.isEmpty
+                ? (photos.isEmpty
                       ? '当前为离线体验，添加连接后即可在这里切换。'
                       : '发送图片需要支持视觉的模型，连接后可继续编辑。')
                 : '切换后新建对话，保留草稿和附件。',
@@ -208,6 +212,16 @@ extension Profiles on _StudioState {
           ],
           Text('选择服务商', style: style(14, lime, FontWeight.w600)),
           const SizedBox(height: 6),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.bubble_chart_outlined, color: lime),
+            title: const Text('nanoMuse'),
+            trailing: const Icon(Icons.add_circle_outline),
+            onTap: () {
+              Navigator.pop(c);
+              museSetup();
+            },
+          ),
           for (final (i, p) in presets.indexed)
             ListTile(
               leading: Icon(

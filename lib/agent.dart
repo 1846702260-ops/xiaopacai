@@ -52,21 +52,10 @@ extension AgentActions on _StudioState {
           requestId: chat['request'],
           body: {
             ...optionsFor(config),
-            'input': m['image'] == null
+            'input': pictures(m).isEmpty
                 ? m['content']
                 : [
-                    {
-                      'role': 'user',
-                      'content': [
-                        {'type': 'text', 'text': m['content']},
-                        {
-                          'type': 'image_url',
-                          'image_url': {
-                            'url': 'data:image/jpeg;base64,${m['image']}',
-                          },
-                        },
-                      ],
-                    },
+                    {'role': 'user', 'content': visionParts(m)},
                   ],
             if (chat['session'] != null) 'session_id': chat['session'],
             if (persona.trim().isNotEmpty) 'instructions': persona.trim(),

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -288,6 +289,27 @@ void main() {
     await t.pump();
     await snap("Hub");
     expect(find.text("工具集"), findsOneWidget);
+    await tap(find.byIcon(Icons.close).last);
+    await native("config", {
+      "model": "nanoMuse",
+      "mode": "nano",
+      "id": "test",
+      "url": "https://muse.example.com",
+    });
+    await tap(find.text('工作台'));
+    await snap('NanoMuse');
+    expect(find.text('长期记忆'), findsOneWidget);
+    await tap(find.byIcon(Icons.close).last);
+    for (final path in ['build/Home.png', 'build/Drawer.png']) {
+      await native('photo', base64Encode(File(path).readAsBytesSync()));
+    }
+    await t.runAsync(() async {
+      for (final img in t.widgetList<Image>(find.byType(Image))) {
+        if (img.image is MemoryImage)
+          await precacheImage(img.image, key.currentContext!);
+      }
+    });
+    await snap('DraftPhotos');
     await t.pumpWidget(const SizedBox());
   });
 }

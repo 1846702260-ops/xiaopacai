@@ -11,15 +11,15 @@ const symbols = [
 Widget frost(Widget child, {double radius = 30}) => ClipRRect(
   borderRadius: BorderRadius.circular(radius),
   child: BackdropFilter(
-    filter: ImageFilter.blur(sigmaX: 11, sigmaY: 11),
+    filter: ImageFilter.blur(sigmaX: 19, sigmaY: 19),
     child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: const Color(0x38ffffff), width: .8),
+        border: Border.all(color: const Color(0x48ffffff), width: .8),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [const Color(0x8a343a3c), const Color(0x99161a1d)],
+          colors: [const Color(0x80383a3c), const Color(0x73181a1d)],
         ),
       ),
       child: child,
@@ -29,8 +29,10 @@ Widget frost(Widget child, {double radius = 30}) => ClipRRect(
 
 extension Pages on _StudioState {
   double get keyboard => MediaQuery.viewInsetsOf(context).bottom;
-  double get footer =>
-      math.max(0, 69 + MediaQuery.viewPaddingOf(context).bottom - keyboard);
+  double get footer => math.max(
+    0,
+    65 + math.min(15.0, MediaQuery.viewPaddingOf(context).bottom) - keyboard,
+  );
   double get avatarSize =>
       petSize - math.max(0.0, petSize - 44) * (keyboard / 240).clamp(0, 1);
   double get headerHeight => showPet ? avatarSize + 36 : 58;
@@ -39,7 +41,8 @@ extension Pages on _StudioState {
   double get chatEnd =>
       insetEnd +
       86 +
-      (photo.isEmpty ? 0 : 72) +
+      (photos.isEmpty ? 0 : 88) +
+      (museApproval == null ? 0 : 52) +
       (replyQuote.isEmpty ? 0 : 48) +
       (isAgent && bound && (busy || run != null)
           ? approval == null
@@ -62,57 +65,83 @@ extension Pages on _StudioState {
   }
 
   Widget dock() => Padding(
-    padding: const EdgeInsets.fromLTRB(18, 5, 18, 4),
+    padding: const EdgeInsets.fromLTRB(19, 4, 19, 3),
     child: frost(
       Padding(
-        padding: const EdgeInsets.all(5),
-        child: Row(
-          children: [
-            for (int i = 0; i < sections.length; i++)
-              Expanded(
-                child: Semantics(
-                  selected: section == i,
-                  label: sections[i],
-                  button: true,
-                  child: Tooltip(
-                    message: sections[i],
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => jump(i),
-                      child: AnimatedScale(
-                        scale: section == i ? 1 : .9,
-                        duration: const Duration(milliseconds: 340),
-                        curve: Curves.easeOutBack,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 240),
-                          height: 48,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(25),
-                            color: section == i
-                                ? const Color(0x26ffffff)
-                                : Colors.transparent,
-                          ),
-                          child: Center(
-                            child: Badge(
-                              isLabelVisible:
-                                  i == 3 && (approval != null || busy),
-                              backgroundColor: lime,
-                              child: Icon(
-                                symbols[i],
-                                color: section == i
-                                    ? Colors.white
-                                    : const Color(0xffb9bfc0),
-                                size: 25,
+        padding: const EdgeInsets.all(4),
+        child: LayoutBuilder(
+          builder: (c, box) {
+            final width = box.maxWidth / sections.length;
+            void slide(Offset point) {
+              final i = (point.dx / width).floor().clamp(0, 4);
+              if (i != section) jump(i);
+            }
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (d) => slide(d.localPosition),
+              onHorizontalDragUpdate: (d) => slide(d.localPosition),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedPositioned(
+                    duration: Duration(milliseconds: motion ? 260 : 0),
+                    curve: Curves.easeOutCubic,
+                    left: section * width,
+                    top: 0,
+                    bottom: 0,
+                    width: width,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xc509090b),
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: Colors.white10),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (int i = 0; i < sections.length; i++)
+                        Expanded(
+                          child: Semantics(
+                            selected: i == section,
+                            button: true,
+                            child: Tooltip(
+                              message: sections[i],
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => jump(i),
+                                child: Center(
+                                  child: AnimatedScale(
+                                    scale: i == section ? 1.09 : .93,
+                                    duration: Duration(
+                                      milliseconds: motion ? 300 : 0,
+                                    ),
+                                    curve: Curves.easeOutBack,
+                                    child: Badge(
+                                      isLabelVisible:
+                                          i == 3 && (approval != null || busy),
+                                      backgroundColor: lime,
+                                      child: Icon(
+                                        symbols[i],
+                                        size: 24,
+                                        color: i == section
+                                            ? Colors.white
+                                            : Colors.white70,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
+                    ],
                   ),
-                ),
+                ],
               ),
-          ],
+            );
+          },
         ),
       ),
       radius: 36,
@@ -457,7 +486,9 @@ extension Pages on _StudioState {
                   ],
                 ),
                 Text(
-                  isAgent
+                  isMuse
+                      ? '打开工作台查看远程会话、记忆和技能。'
+                      : isAgent
                       ? '查看远程会话，或把任务交给你的智能体。'
                       : online
                       ? '已保存连接 · 思考强度${effortNames[config["effort"] ?? "auto"]}'
@@ -469,9 +500,13 @@ extension Pages on _StudioState {
                   children: [
                     Expanded(
                       child: FilledButton(
-                        onPressed: isAgent ? hub : models,
+                        onPressed: isMuse
+                            ? museHub
+                            : isAgent
+                            ? hub
+                            : models,
                         child: Text(
-                          isAgent
+                          isAgent || isMuse
                               ? '工作台'
                               : online
                               ? '切换模型'
@@ -524,14 +559,14 @@ extension Pages on _StudioState {
 
   Widget chatRow(Map c) => rowCard(
     c['pin'] == true ? Icons.push_pin : Icons.chat_bubble_outline,
-    c['title'] ?? c['items'][0]['content'],
-    c['items'].last['content'],
+    c['title'] ?? summaryText(c['items'][0]),
+    summaryText(c['items'].last),
     () => open(c as Data),
     end: IconButton(
       icon: const Icon(Icons.edit_outlined, size: 17, color: muted),
       onPressed: () => editText(
         '重命名会话',
-        c['title'] ?? c['items'][0]['content'],
+        c['title'] ?? summaryText(c['items'][0]),
         (v) => c['title'] = v,
       ),
     ),
@@ -773,6 +808,7 @@ extension Pages on _StudioState {
 
   Widget inspiration() => surface([
     headline('点子', '选一个方向，修改提示词后再发送。'),
+    if (isMuse) museCard('ideas'),
     if (isAgent)
       rowCard(
         Icons.extension_outlined,
@@ -827,6 +863,7 @@ extension Pages on _StudioState {
     final count = todos.where((v) => v['done'] == true).length;
     return surface([
       headline('目标', '本地待办与 Hermes 的执行记录'),
+      if (isMuse) museCard('goals'),
       frost(
         Padding(
           padding: const EdgeInsets.all(18),
@@ -873,7 +910,7 @@ extension Pages on _StudioState {
         ),
       for (final c in history)
         if (c['run'] != null && (!busy || c != current))
-          rowCard(Icons.refresh, c['items'].last['content'], '点击重连原网关任务', () {
+          rowCard(Icons.refresh, summaryText(c['items'].last), '点击重连原网关任务', () {
             if (!isAgent || config['url'] != c['gateway']) {
               notice('请切换到原网关');
               return;
@@ -916,7 +953,7 @@ extension Pages on _StudioState {
         if (c['lastRun'] != null)
           rowCard(
             Icons.timeline,
-            c['items'].last['content'],
+            summaryText(c['items'].last),
             '${c['lastRun']}',
             () => timeline(['任务 · ${c['lastRun']}', ...?c['steps']]),
           ),
@@ -929,15 +966,15 @@ extension Pages on _StudioState {
           for (final chat in history.where((c) => c['items'].isNotEmpty))
             (
               title:
-                  chat['title']?.toString() ??
-                  chat['items'].first['content'].toString(),
-              text: chat['items'].last['content'].toString(),
+                  chat['title']?.toString() ?? summaryText(chat['items'].first),
+              text: summaryText(chat['items'].last),
               icon: Icons.forum_outlined,
               tap: () => open(chat),
             ),
         ];
     return surface([
       headline('动态', '本机对话与目标进展'),
+      if (isMuse) museCard('feed'),
       SegmentedButton<int>(
         showSelectedIcon: false,
         segments: const [
@@ -1011,8 +1048,7 @@ extension Pages on _StudioState {
 
   List<String> get media => [
     for (final c in history)
-      for (final m in c['items'])
-        if (m['image'] is String) m['image'] as String,
+      for (final m in c['items']) ...pictures(m),
   ];
   void attachments() {
     final recent = media.take(8).toList();
@@ -1153,7 +1189,7 @@ extension Pages on _StudioState {
                             child: GestureDetector(
                               onTap: () {
                                 Navigator.pop(c);
-                                photo = data;
+                                attach(data);
                                 refresh();
                               },
                               child: ClipRRect(
@@ -1196,11 +1232,6 @@ extension Pages on _StudioState {
                 ],
               ),
             ),
-            if (photo.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text('新图片会替换当前附件', style: style(13, muted)),
-              ),
           ],
         );
       },
@@ -1254,12 +1285,15 @@ extension Pages on _StudioState {
                       '图片',
                       (c) => Column(
                         children: [
-                          Image.memory(base64Decode(data)),
+                          GestureDetector(
+                            onTap: () => preview([data], 0),
+                            child: Image(image: source(data)),
+                          ),
                           gap,
                           FilledButton(
                             onPressed: () {
                               Navigator.pop(c);
-                              photo = data;
+                              attach(data);
                               jump(0);
                             },
                             child: const Text('带入聊天'),
@@ -1269,12 +1303,11 @@ extension Pages on _StudioState {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(15),
-                      child: Image.memory(
-                        base64Decode(data),
+                      child: Image(
+                        image: source(data),
                         width: (MediaQuery.sizeOf(context).width - 58) / 3,
                         height: 104,
                         fit: BoxFit.cover,
-                        cacheWidth: 320,
                       ),
                     ),
                   ),
@@ -1312,6 +1345,12 @@ extension Pages on _StudioState {
               models,
             ),
           ],
+          rowCard(
+            Icons.bubble_chart_outlined,
+            'nanoMuse',
+            '会话、记忆、提醒与技能',
+            museHub,
+          ),
           heading('Hermes Agent'),
           rowCard(
             Icons.hub_outlined,
@@ -1343,6 +1382,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v2.3.1', style: style(12, muted))),
+          Center(child: Text('小趴菜   v2.4.0', style: style(12, muted))),
         ]);
 }

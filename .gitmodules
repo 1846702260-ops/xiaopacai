@@ -1,0 +1,3 @@
+[submodule "nanoMuse"]
+	path = runtime/nanoMuse
+	url = https://github.com/nano-muse/nanoMuse.git

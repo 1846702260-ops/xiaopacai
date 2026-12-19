@@ -147,6 +147,25 @@ extension MuseFeatures on _StudioState {
     );
   }
 
+  void renameMuse() {
+    final chat = current, profile = config;
+    final id = chat['thread'] as String;
+    editText('重命名远程会话', chat['title'] ?? '', (title) async {
+      if (config != profile || chat != current || !museBound) return;
+      try {
+        final api = await museApi();
+        await api.rename(id, title);
+        if (!mounted) return;
+        chat['title'] = title;
+        persist();
+        refresh();
+        notice('远程会话名称已更新');
+      } catch (e) {
+        if (mounted) notice(friendly(e));
+      }
+    });
+  }
+
   void museHub() {
     if (!isMuse) {
       if (profiles.any((p) => p['mode'] == 'nano')) {
@@ -518,9 +537,10 @@ extension MuseFeatures on _StudioState {
       final text = m['content'] as String;
       chat['museRoot'] = profile['url'];
       chat['museProfile'] = profile['id'];
-      chat['thread'] ??= await api.create(
-        text.isEmpty ? '图片旁聊' : text.characters.take(32).toString(),
-      );
+      chat['title'] ??= text.isEmpty
+          ? '图片旁聊'
+          : text.characters.take(32).toString();
+      chat['thread'] ??= await api.create(chat['title']);
       if (!active()) return;
       final id = chat['thread'] as String;
       persist();

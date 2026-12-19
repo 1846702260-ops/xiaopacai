@@ -275,7 +275,7 @@ extension Preferences on _StudioState {
                 ),
               ]),
               Center(
-                child: Text('小趴菜  v2.4.1  ·  Flutter', style: style(12, muted)),
+                child: Text('小趴菜  v2.5.0  ·  Flutter', style: style(12, muted)),
               ),
             ],
           );

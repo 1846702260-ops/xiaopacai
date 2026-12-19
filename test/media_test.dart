@@ -89,23 +89,23 @@ void main() {
       t.view.physicalSize = const Size(393, 852);
       await t.pumpWidget(const Pocket());
       final center = t.getCenter(find.byTooltip('聊天'));
-      expect(center.dx, closeTo(196.5, .1));
-      expect(t.getCenter(find.byTooltip('动态')).dx, closeTo(center.dx - 86, .1));
+      expect(center.dx, closeTo(53.7, .1));
+      expect(t.getCenter(find.byTooltip('动态')).dx, closeTo(center.dx + 71.4, .1));
       expect(
         t.getCenter(find.byTooltip('资源库')).dx,
-        closeTo(center.dx + 86, .1),
+        closeTo(center.dx + 285.6, .1),
       );
-      await t.drag(find.byTooltip('聊天'), const Offset(-90, 0));
+      await t.drag(find.byTooltip('聊天'), const Offset(76, 0));
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       expect(find.byKey(const ValueKey('chat-field')), findsNothing);
       expect(find.text('选项卡'), findsNothing);
-      await t.drag(find.byTooltip('动态'), const Offset(180, 0));
+      await t.drag(find.byTooltip('动态'), const Offset(218, 0));
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       expect(find.text('会话、收藏与笔记'), findsOneWidget);
       expect(find.text('选项卡'), findsNothing);
-      await t.drag(find.byTooltip('资源库'), const Offset(-86, 0));
+      await t.drag(find.byTooltip('资源库'), const Offset(-286, 0));
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       expect(find.byKey(const ValueKey('chat-field')), findsOneWidget);

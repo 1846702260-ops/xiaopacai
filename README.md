@@ -1,10 +1,10 @@
-# 小趴菜 v2.4.1 · Hermes Agent 与 nanoMuse for iPhone
+# 小趴菜 v2.5.0 · Hermes Agent 与 nanoMuse for iPhone
 
-[下载小趴菜_v2.4.1.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.4.1.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
+[下载小趴菜_v2.5.0.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.5.0.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
 
 Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证书与描述文件签名，确保签名工具同时处理 App.framework 和 Flutter.framework。升级建议保持原签名团队和包名。旧版通用模型配置可继续使用，点宠物下方的名字即可管理多个连接。
 
-<p><img src="docs/Scroll.png" alt="滚动中的聊天与三键底栏" width="320"></p>
+<p><img src="docs/Scroll.png" alt="滚动中的聊天与五键底栏" width="31%"> <img src="docs/Editor.png" alt="多行草稿" width="31%"> <img src="docs/Actions.png" alt="右上角菜单" width="31%"></p>
 
 ## 聊天快捷操作
 
@@ -18,6 +18,18 @@ Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证
 
 小趴菜通过 HTTPS 复用 [nanoMuse 1.0.11 官方运行时](https://github.com/nano-muse/nanoMuse/tree/85b5b789224bc308ec37446fdecffdcc2afab07e)（GPL-3.0-or-later）。服务端独立部署，Flutter 客户端通过 App API 与它通信。IPA 中不包含 Python 运行时。
 
+本仓库通过 Git 子模块固定上游源码。右上角「···」可以打开 nanoMuse 工作台，绑定远程会话后可在这里重命名。服务端按上游 [许可证](https://github.com/nano-muse/nanoMuse/blob/85b5b789224bc308ec37446fdecffdcc2afab07e/LICENSE) 和 [版权声明](https://github.com/nano-muse/nanoMuse/blob/85b5b789224bc308ec37446fdecffdcc2afab07e/NOTICE) 独立分发。
+
+在 Linux 或 macOS 主机上使用 Python 3.11 以上版本和 Git。脚本会在用户数据目录创建虚拟环境，安装固定版本并生成配置，默认绑定 127.0.0.1 的 8787 端口。请先设置独立的长随机服务令牌和自己的模型密钥。默认模型读取 DEEPSEEK_API_KEY，其他提供商可编辑 ~/.local/share/pacai-runtime/config.toml。密钥不要提交到 Git。
+
+```bash
+git submodule update --init -- runtime/nanoMuse
+# 通过环境变量注入 NANOMUSE_SERVER_TOKEN 和 DEEPSEEK_API_KEY
+bash runtime/serve.sh
+```
+
+开发者可在已安装 Flutter 的环境下运行 `bash runtime/serve.sh check`。此命令在临时目录启动实际 nanoMuse 服务和本地模拟模型，运行 Dart 客户端收发、会话改名、记忆与目标检查，退出后删除临时数据。它不会使用日常对话或真实模型密钥。
+
 1. 参阅[自托管文档](https://github.com/nano-muse/nanoMuse/blob/85b5b789224bc308ec37446fdecffdcc2afab07e/docs/self-hosting.md)，部署 app 服务，配置模型和 NANOMUSE_SERVER_TOKEN，使用受信任证书的 HTTPS 反向代理。只连接你信任的服务器。
 2. 点抽屉「nanoMuse」，输入服务根地址（例如 https://muse.example.com ）和服务令牌。不要把令牌放在网址中。测试会读取会话列表。保存后令牌留在 iOS 钥匙串。使用已有连接时，在叠层按钮切换即可。
 3. 在聊天页发消息会创建独立旁聊。要延续已有主聊天，请在「工作台 → 远程会话」打开目标会话。支持图片上传、查看处理状态、一次性审批与停止。离开页面后服务端可能继续运行，重新打开远程会话即可刷新最近 100 条事件。远端历史中未缓存的附件显示占位文字。
@@ -27,7 +39,7 @@ Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证
 
 ## 五个页面
 
-参考 [Muse from Meta 的公开页面](https://apps.apple.com/us/app/id6760173601) 中的灵感、任务和审批功能，结合 Hermes 与本地笔记设计了五个入口。底栏从左到右为动态、聊天、资源库。轻点或横滑切换。点子与目标可从资源库顶部或左侧抽屉进入。顶栏右侧的波形按钮可启动语音对话。
+参考 [Muse from Meta 的公开页面](https://apps.apple.com/us/app/id6760173601) 中的灵感、任务和审批功能，结合 Hermes 与本地笔记设计了五个入口。底栏从左到右为聊天、动态、点子、目标、资源库。轻点或横滑切换。再次轻点聊天可滚动到最新消息。顶栏右侧的波形按钮可启动语音对话。
 
 - 聊天 · 在顶栏与宠物互动，引用消息、复制代码、分享文字或保存收藏。
 - 动态 · 回看本机对话与目标进展。点击继续聊，或点爱心收藏内容。这里没有接入外部新闻源。

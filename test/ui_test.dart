@@ -305,8 +305,35 @@ void main() {
     await t.pump();
     await snap('Scroll');
     expect(find.byTooltip('回到最新消息'), findsOneWidget);
-    await tap(find.byTooltip('回到最新消息'));
+    final arrow = find.byTooltip('回到最新消息');
+    final gap =
+        t.getTopLeft(field).dy -
+        t.getBottomLeft(find.byKey(const ValueKey('latest-control'))).dy;
+    expect(gap, inInclusiveRange(0, 9));
+    final position = t.getTopLeft(find.textContaining('从山间出发')).dy;
+    for (final tab in ['动态', '点子', '目标', '资源库']) {
+      await tap(find.byTooltip(tab));
+      expect(field, findsNothing);
+      await t.tap(find.byTooltip('聊天'));
+      await t.pump();
+      expect(field, findsOneWidget);
+      expect(
+        t.getTopLeft(find.textContaining('从山间出发')).dy,
+        closeTo(position, 1),
+      );
+      await t.pump(const Duration(milliseconds: 350));
+    }
+    await tap(arrow);
+    expect(arrow, findsNothing);
+    await t.enterText(field, '周末旅行清单\n带上雨伞和登山鞋。\n查好沿途天气，\n提前订好返程的车票。');
+    await t.pump();
+    await t.pump();
+    await t.pump();
+    await snap('Editor');
+    await t.enterText(field, '');
+    await t.pump();
     await tap(find.byTooltip("更多操作"));
+    await snap('Actions');
     await tap(find.text("新对话"));
     await t.pump();
     await native("config", {

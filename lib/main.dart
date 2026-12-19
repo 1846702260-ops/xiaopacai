@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'scene.dart';
 import 'pet.dart';
@@ -32,6 +33,19 @@ class Pocket extends StatelessWidget {
     builder: (context, color, _) => MaterialApp(
       debugShowCheckedModeBanner: false,
       title: '小趴菜',
+      locale: const Locale.fromSubtags(
+        languageCode: 'zh',
+        scriptCode: 'Hans',
+        countryCode: 'CN',
+      ),
+      supportedLocales: const [
+        Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hans',
+          countryCode: 'CN',
+        ),
+      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: ink,
@@ -247,10 +261,19 @@ class _StudioState extends State<Studio>
     call('load');
     call('restore');
     composerFocus.addListener(() {
+      refresh();
       if (composerFocus.hasFocus && !upwards) bottom();
     });
+    var previous = input.text;
     input.addListener(() {
-      refresh();
+      final text = input.text;
+      if (previous == text) return;
+      final update =
+          voice ||
+          previous.isEmpty != text.isEmpty ||
+          previous.trim().isEmpty != text.trim().isEmpty;
+      previous = text;
+      if (update) refresh();
       if (recording) return;
       draftTimer?.cancel();
       if (input.text.isNotEmpty || current.containsKey('draft')) {
@@ -437,10 +460,20 @@ class _StudioState extends State<Studio>
     });
   }
 
-  void bottom() {
+  bool bottomPending = false;
+  void bottom([int retries = 3]) {
+    if (bottomPending || section != 0) return;
+    bottomPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+      bottomPending = false;
+      if (!mounted || section != 0 || !scroll.hasClients) return;
+      final p = scroll.position;
+      if ((p.maxScrollExtent - p.pixels).abs() > .5) {
+        p.jumpTo(p.maxScrollExtent);
+        if (items.length > 8 && retries > 0) bottom(retries - 1);
+      }
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void stopMic() {
@@ -794,7 +827,7 @@ class _StudioState extends State<Studio>
   }
 
   Widget conversation() => ListView.builder(
-    key: ObjectKey(current),
+    key: PageStorageKey(current),
     controller: scroll,
     padding: EdgeInsets.fromLTRB(20, insetTop + 6, 20, chatEnd),
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -822,7 +855,23 @@ class _StudioState extends State<Studio>
       return const SizedBox.shrink();
     },
   );
+  final editorKey = GlobalKey();
+  double editorHeight = 57;
+  bool measuring = false;
+  void measureEditor() {
+    if (measuring) return;
+    measuring = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      measuring = false;
+      final h = editorKey.currentContext?.size?.height;
+      if (!mounted || h == null || (editorHeight - h).abs() < .5) return;
+      setState(() => editorHeight = h);
+      if (!upwards) bottom();
+    });
+  }
+
   Widget compose() {
+    measureEditor();
     final ready = input.text.trim().isNotEmpty || photos.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 3),
@@ -851,12 +900,13 @@ class _StudioState extends State<Studio>
             ),
           frost(
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.fromLTRB(3, 0, 6, 3),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (photos.isNotEmpty) photoGrid(photos, draft: true),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       IconButton(
                         tooltip: '添加附件',
@@ -871,6 +921,9 @@ class _StudioState extends State<Studio>
                         child: TextField(
                           key: const ValueKey('chat-field'),
                           focusNode: composerFocus,
+                          contextMenuBuilder: _editMenu,
+                          scrollPadding: const EdgeInsets.all(8),
+                          cursorRadius: const Radius.circular(2),
                           keyboardType: TextInputType.multiline,
                           textInputAction: TextInputAction.newline,
                           onTap: () {
@@ -881,7 +934,8 @@ class _StudioState extends State<Studio>
                               ? 2
                               : 4,
                           minLines: 1,
-                          textAlign: input.text.isEmpty
+                          textAlign:
+                              input.text.isEmpty && !composerFocus.hasFocus
                               ? TextAlign.center
                               : TextAlign.start,
                           style: style(16),
@@ -890,7 +944,11 @@ class _StudioState extends State<Studio>
                             contentPadding: EdgeInsets.only(
                               top: 9,
                               bottom: 9,
-                              left: input.text.isEmpty && !busy && !recording
+                              left:
+                                  input.text.isEmpty &&
+                                      !composerFocus.hasFocus &&
+                                      !busy &&
+                                      !recording
                                   ? 36
                                   : 0,
                             ),
@@ -952,6 +1010,7 @@ class _StudioState extends State<Studio>
                 ],
               ),
             ),
+            radius: 24,
             editor: true,
           ),
         ],
@@ -961,10 +1020,15 @@ class _StudioState extends State<Studio>
 
   Widget drawer() {
     final list = history.where(
-      (c) => c['items'].any(
-        (m) =>
-            m['content'].toString().toLowerCase().contains(query.toLowerCase()),
-      ),
+      (c) =>
+          (c['title'] ?? '').toString().toLowerCase().contains(
+            query.toLowerCase(),
+          ) ||
+          c['items'].any(
+            (m) => m['content'].toString().toLowerCase().contains(
+              query.toLowerCase(),
+            ),
+          ),
     );
     void go(VoidCallback action) {
       closeMenu();
@@ -1094,7 +1158,7 @@ class _StudioState extends State<Studio>
                                     color: pin ? lime : muted,
                                   ),
                                   title: Text(
-                                    summaryText(c['items'][0]),
+                                    c['title'] ?? summaryText(c['items'][0]),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -1504,46 +1568,26 @@ class _StudioState extends State<Studio>
                                 ),
                               ),
                             )
-                          : motion
-                          ? const Aurora()
+                          : motion && section == 0 && items.isEmpty && !keys
+                          ? const RepaintBoundary(child: Aurora())
                           : Image.asset(art, fit: BoxFit.cover),
                     ),
                   ),
-                if (section == 0)
-                  (items.isEmpty ? landing() : conversation())
-                else if (section == 1)
-                  activityPage()
-                else if (section == 2)
-                  inspiration()
-                else if (section == 3)
-                  tasks()
-                else
-                  libraryPage(),
-                if (section == 0 &&
-                    items.isNotEmpty &&
-                    upwards &&
-                    b.maxHeight > chatEnd + 130)
-                  Positioned(
-                    bottom: chatEnd - 26,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: frost(
-                        IconButton(
-                          tooltip: '回到最新消息',
-                          onPressed: bottom,
-                          icon: const Icon(
-                            Icons.arrow_downward_rounded,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                RepaintBoundary(
+                  key: ValueKey(('content', section, archiveOpen)),
+                  child: switch (section) {
+                    0 => items.isEmpty ? landing() : conversation(),
+                    1 => activityPage(),
+                    2 => inspiration(),
+                    3 => tasks(),
+                    _ => libraryPage(),
+                  },
+                ),
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
+                  key: ValueKey(("head", section)),
                   height: insetTop - 6,
                   child: const _EdgeGlass(top: true),
                 ),
@@ -1552,7 +1596,8 @@ class _StudioState extends State<Studio>
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  height: footer + (section == 0 ? 61 : 12),
+                  key: ValueKey(("foot", section)),
+                  height: footer + (section == 0 ? editorHeight + 6 : 12),
                   child: const _EdgeGlass(),
                 ),
                 Positioned(
@@ -1563,6 +1608,28 @@ class _StudioState extends State<Studio>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (section == 0 &&
+                          items.isNotEmpty &&
+                          upwards &&
+                          b.maxHeight > chatEnd + 48)
+                        Center(
+                          key: const ValueKey('latest-control'),
+                          child: frost(
+                            IconButton(
+                              constraints: const BoxConstraints.tightFor(
+                                width: 36,
+                                height: 36,
+                              ),
+                              padding: EdgeInsets.zero,
+                              tooltip: '回到最新消息',
+                              onPressed: bottom,
+                              icon: const Icon(
+                                Icons.arrow_downward_rounded,
+                                size: 19,
+                              ),
+                            ),
+                          ),
+                        ),
                       if (section == 0 && museApproval != null)
                         frost(
                           TextButton.icon(
@@ -1584,7 +1651,21 @@ class _StudioState extends State<Studio>
                       if (section == 0)
                         KeyedSubtree(
                           key: const ValueKey('editor'),
-                          child: compose(),
+                          child:
+                              NotificationListener<
+                                SizeChangedLayoutNotification
+                              >(
+                                onNotification: (_) {
+                                  measureEditor();
+                                  return false;
+                                },
+                                child: SizeChangedLayoutNotifier(
+                                  child: RepaintBoundary(
+                                    key: editorKey,
+                                    child: compose(),
+                                  ),
+                                ),
+                              ),
                         ),
                       SizedBox(
                         height: footer,

@@ -49,16 +49,13 @@ extension Pages on _StudioState {
   double get insetEnd => footer + 14;
   double get chatEnd =>
       insetEnd +
-      86 +
-      (photos.isEmpty ? 0 : 88) +
+      editorHeight +
       (museApproval == null ? 0 : 52) +
-      (replyQuote.isEmpty ? 0 : 48) +
       (isAgent && bound && (busy || run != null)
           ? approval == null
                 ? 80
                 : 205
-          : 0) +
-      (input.text.length > 18 ? 65 : 0);
+          : 0);
   void jump(int i) {
     if (i == section && i == 0) {
       bottom();
@@ -69,7 +66,7 @@ extension Pages on _StudioState {
     if (haptics) HapticFeedback.selectionClick();
     archiveOpen = false;
     section = i;
-    if (i == 0 && items.isNotEmpty) bottom();
+    if (i == 0 && items.isNotEmpty && !upwards) bottom();
     refresh();
   }
 
@@ -146,40 +143,10 @@ extension Pages on _StudioState {
                       },
                       icon: const Icon(Icons.graphic_eq_rounded, size: 21),
                     ),
-                    PopupMenuButton<String>(
+                    IconButton(
                       tooltip: '更多操作',
                       icon: const Icon(Icons.more_horiz_rounded),
-                      padding: EdgeInsets.zero,
-                      onSelected: (v) {
-                        if (v == 'new') open();
-                        if (v == 'models') models();
-                        if (v == 'settings') settings();
-                        if (v == 'share') shareChat();
-                        if (v == 'history') {
-                          query = '';
-                          openMenu();
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'new', child: Text('新对话')),
-                        const PopupMenuItem(
-                          value: 'models',
-                          child: Text('模型与思考强度'),
-                        ),
-                        const PopupMenuItem(
-                          value: 'history',
-                          child: Text('搜索会话'),
-                        ),
-                        if (items.isNotEmpty)
-                          const PopupMenuItem(
-                            value: 'share',
-                            child: Text('分享对话文字'),
-                          ),
-                        const PopupMenuItem(
-                          value: 'settings',
-                          child: Text('设置'),
-                        ),
-                      ],
+                      onPressed: showActions,
                     ),
                   ],
                 ),
@@ -366,6 +333,7 @@ extension Pages on _StudioState {
         ? '下午好'
         : '晚上好';
     return ListView(
+      key: const PageStorageKey("welcome"),
       padding: EdgeInsets.fromLTRB(20, insetTop + 24, 20, chatEnd),
       children: [
         Text('$greeting。', style: style(31, Colors.white, FontWeight.w600)),
@@ -1175,12 +1143,6 @@ extension Pages on _StudioState {
                   style: style(26, Colors.white, FontWeight.bold),
                 ),
               ),
-              for (final i in [2, 3])
-                IconButton(
-                  tooltip: sections[i],
-                  icon: Icon(symbols[i]),
-                  onPressed: () => jump(i),
-                ),
               TextButton(onPressed: settings, child: const Text('设置')),
             ],
           ),
@@ -1307,6 +1269,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v2.4.1', style: style(12, muted))),
+          Center(child: Text('小趴菜   v2.5.0', style: style(12, muted))),
         ]);
 }

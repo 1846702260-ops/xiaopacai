@@ -49,6 +49,10 @@ class NanoMuse {
   Future<String> create(String title) async =>
       (await request('threads', body: {'title': title}))['id'];
   String path(String id) => 'threads/${Hermes.segment(id)}';
+  Future<void> rename(String id, String title) async {
+    await request(path(id), method: 'PATCH', body: {'title': title});
+  }
+
   Future<Packet> timeline(String id) async =>
       await request('${path(id)}/events?limit=100');
   Future<String> send(String id, String text, List<String> images) async {

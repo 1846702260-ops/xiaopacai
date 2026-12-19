@@ -120,4 +120,66 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
   );
+
+  for (final extra in [0, 12]) {
+    testWidgets('DeepSeek: select and save from ${2 + extra} returned models', (
+      t,
+    ) async {
+      t.view.physicalSize = const Size(375, 667);
+      t.view.devicePixelRatio = 1;
+      final saves = <Map>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('pocket'),
+        (call) async {
+          if (call.method == 'saveProfile') {
+            saves.add(call.arguments);
+            return 'ok';
+          }
+          return null;
+        },
+      );
+      await t.pumpWidget(
+        Pocket(
+          discovery: (url, secret) async {
+            expect(url, 'https://api.deepseek.com/models');
+            return [
+              for (int i = 0; i < extra; i++) 'option-$i',
+              'deepseek-chat',
+              'deepseek-reasoner',
+            ];
+          },
+        ),
+      );
+      Future<void> tap(Finder finder) async {
+        await t.ensureVisible(finder);
+        await t.pump();
+        await t.tap(finder);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+      }
+
+      await tap(find.text('小趴菜').first);
+      await tap(find.text('DeepSeek'));
+      await t.enterText(find.byKey(const ValueKey('API Key')), 'test-key');
+      await tap(find.text('获取模型'));
+      expect(saves, isEmpty);
+      if (extra > 0) {
+        await tap(find.text('搜索全部 · 14'));
+        await t.enterText(find.byType(TextField).last, 'REASON');
+        await t.pump();
+        expect(find.text('deepseek-chat'), findsNothing);
+      } else {
+        expect(find.text('deepseek-chat'), findsOneWidget);
+      }
+      await tap(find.text('deepseek-reasoner'));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.pump();
+      expect(find.text('选择模型'), findsNothing);
+      expect(find.text('已选择 deepseek-reasoner'), findsOneWidget);
+      await tap(find.text('保存并使用'));
+      expect(saves.single['model'], 'deepseek-reasoner');
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
 }

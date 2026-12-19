@@ -115,10 +115,11 @@ void main() {
     expect(find.text('添加视频'), findsOneWidget);
     expect(find.text('模型与连接'), findsNothing);
     await t.runAsync(() async {
-      await precacheImage(
-        MemoryImage(File('assets/aurora.png').readAsBytesSync()),
-        key.currentContext!,
-      );
+      for (final thumb in t.widgetList<Image>(find.byType(Image))) {
+        if (thumb.image is MemoryImage) {
+          await precacheImage(thumb.image, key.currentContext!);
+        }
+      }
     });
     await snap('Attachments');
     await press(find.text('0:06'));

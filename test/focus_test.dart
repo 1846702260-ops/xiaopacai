@@ -26,7 +26,7 @@ void main() {
         expect(t.getBottomLeft(field).dy, lessThanOrEqualTo(667 - height));
       }
       double last = 0;
-      for (final height in [290, 242, 160, 110, 92, 80, 70, 41, 22, 6, 0]) {
+      for (final height in [290, 242, 160, 110, 92, 80, 76, 70, 41, 22, 6, 0]) {
         t.view.viewInsets = FakeViewPadding(bottom: height.toDouble());
         await t.pump();
         final y = t.getBottomLeft(field).dy;
@@ -35,7 +35,7 @@ void main() {
           greaterThanOrEqualTo(last),
           reason: 'Keyboard height $height',
         );
-        if (height < 80) expect(y, closeTo(last, .1));
+        if (height < 76) expect(y, closeTo(last, .1));
         last = y;
       }
       t.testTextInput.enterText('你好呀');

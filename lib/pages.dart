@@ -8,30 +8,39 @@ const symbols = [
   Icons.check_box_outlined,
   Icons.widgets_outlined,
 ];
-Widget frost(Widget child, {double radius = 30}) => ClipRRect(
-  borderRadius: BorderRadius.circular(radius),
-  child: BackdropFilter(
-    filter: ImageFilter.blur(sigmaX: 19, sigmaY: 19),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: const Color(0x48ffffff), width: .8),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [const Color(0x80383a3c), const Color(0x73181a1d)],
+Widget frost(Widget child, {double radius = 30, bool editor = false}) =>
+    ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(
+          sigmaX: editor ? 1.2 : 19,
+          sigmaY: editor ? 1.2 : 19,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: editor ? Colors.white12 : const Color(0x36ffffff),
+              width: .8,
+            ),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: editor
+                  ? const [Color(0x84353539), Color(0x83232325)]
+                  : [const Color(0x80383a3c), const Color(0x73181a1d)],
+            ),
+          ),
+          child: child,
         ),
       ),
-      child: child,
-    ),
-  ),
-);
+    );
 
 extension Pages on _StudioState {
   double get keyboard => MediaQuery.viewInsetsOf(context).bottom;
   double get footer => math.max(
     0,
-    65 + math.min(15.0, MediaQuery.viewPaddingOf(context).bottom) - keyboard,
+    56 + math.min(20.0, MediaQuery.viewPaddingOf(context).bottom) - keyboard,
   );
   double get avatarSize =>
       petSize - math.max(0.0, petSize - 44) * (keyboard / 240).clamp(0, 1);
@@ -64,98 +73,8 @@ extension Pages on _StudioState {
     refresh();
   }
 
-  Widget dock() => Padding(
-    padding: const EdgeInsets.fromLTRB(19, 4, 19, 3),
-    child: frost(
-      Padding(
-        padding: const EdgeInsets.all(4),
-        child: LayoutBuilder(
-          builder: (c, box) {
-            final width = box.maxWidth / sections.length;
-            void slide(Offset point) {
-              final i = (point.dx / width).floor().clamp(0, 4);
-              if (i != section) jump(i);
-            }
-
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: (d) => slide(d.localPosition),
-              onHorizontalDragUpdate: (d) => slide(d.localPosition),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AnimatedPositioned(
-                    duration: Duration(milliseconds: motion ? 260 : 0),
-                    curve: Curves.easeOutCubic,
-                    left: section * width,
-                    top: 0,
-                    bottom: 0,
-                    width: width,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xc509090b),
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: Colors.white10),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (int i = 0; i < sections.length; i++)
-                        Expanded(
-                          child: Semantics(
-                            selected: i == section,
-                            button: true,
-                            child: Tooltip(
-                              message: sections[i],
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => jump(i),
-                                child: Center(
-                                  child: AnimatedScale(
-                                    scale: i == section ? 1.09 : .93,
-                                    duration: Duration(
-                                      milliseconds: motion ? 300 : 0,
-                                    ),
-                                    curve: Curves.easeOutBack,
-                                    child: Badge(
-                                      isLabelVisible:
-                                          i == 3 && (approval != null || busy),
-                                      backgroundColor: lime,
-                                      child: Icon(
-                                        symbols[i],
-                                        size: 24,
-                                        color: i == section
-                                            ? Colors.white
-                                            : Colors.white70,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-      radius: 36,
-    ),
-  );
-  Widget toolbar() => DecoratedBox(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xe0090e10), Color(0x9e090e10), Color(0x00090e10)],
-        stops: [0, .52, 1],
-      ),
-    ),
+  Widget dock() => _Dock(section, motion, approval != null || busy, jump);
+  Widget toolbar() => SizedBox(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
         14,
@@ -1256,6 +1175,12 @@ extension Pages on _StudioState {
                   style: style(26, Colors.white, FontWeight.bold),
                 ),
               ),
+              for (final i in [2, 3])
+                IconButton(
+                  tooltip: sections[i],
+                  icon: Icon(symbols[i]),
+                  onPressed: () => jump(i),
+                ),
               TextButton(onPressed: settings, child: const Text('设置')),
             ],
           ),
@@ -1382,6 +1307,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v2.4.0', style: style(12, muted))),
+          Center(child: Text('小趴菜   v2.4.1', style: style(12, muted))),
         ]);
 }

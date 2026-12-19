@@ -205,8 +205,10 @@ void main() {
     await tap(find.text('会话、收藏与笔记'));
     await tap(find.text('收藏'));
     await snap('Archive');
+    await tap(find.byTooltip('资源库'));
     await tap(find.byTooltip('点子'));
     await snap('Ideas');
+    await tap(find.byTooltip('资源库'));
     await tap(find.byTooltip('目标'));
     await tap(find.text('新建待办'));
     await t.enterText(find.byType(TextFormField).last, '整理旅行清单');
@@ -262,7 +264,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     await tap(find.byTooltip('聊天'));
     await native('config', {'model': 'test'});
-    await t.tap(find.byTooltip('语音对话'));
+    await t.tap(find.byTooltip('语音模式'));
     await t.pump();
     await t.tap(find.byIcon(Icons.mic_rounded));
     await t.pump();
@@ -276,6 +278,34 @@ void main() {
     expect(messages.last['action'], 'speak');
     await t.tap(find.byIcon(Icons.call_end_rounded));
     await t.pump();
+    await t.enterText(field, '给我一条有山有海的周末路线。');
+    await t.pump();
+    await tap(find.byTooltip('发送'));
+    await native(
+      'answer',
+      [
+        '周六 · 从山间出发',
+        '早起乘第一班车到山脚。沿溪水上行，经过木桥后向左转，走进一片安静的杉树林。带一壶热茶，在山顶等阳光照进山谷。',
+        '午后 · 去看海',
+        '走下山坡，顺着白色的灯塔找到海滨小路。这里有一排面朝海湾的小店，可以坐在窗边，点一碗热汤面。',
+        '日落 · 沿岸散步',
+        '等潮水退去，去沙滩找一块喜欢的石头，拍下今天最后一束光。记得在天黑之前回到镇上。',
+        '周日 · 慢慢回家',
+        '早上逛一逛市集，买点当季水果。午后坐靠窗的位置，看看远处的山和沿途闪过的海。',
+        '随身带好水、轻便雨衣和充电宝，出门前再确认一次天气、潮汐和返程班次。',
+      ].join('\n\n'),
+    );
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    await t.timedDragFrom(
+      const Offset(160, 300),
+      const Offset(0, 280),
+      const Duration(seconds: 2),
+    );
+    await t.pump();
+    await snap('Scroll');
+    expect(find.byTooltip('回到最新消息'), findsOneWidget);
+    await tap(find.byTooltip('回到最新消息'));
     await tap(find.byTooltip("更多操作"));
     await tap(find.text("新对话"));
     await t.pump();

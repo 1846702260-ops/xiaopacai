@@ -18,18 +18,18 @@ jobs:
       - run: bash build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Pacai-Flutter-v2.4.0
+          name: Pacai-Flutter-v2.4.1
           path: build/Pacai.ipa
           if-no-files-found: error
       - name: Publish unsigned app on main
         if: github.ref == 'refs/heads/main'
         run: |
           cp build/Pacai.ipa Pacai.ipa
-          cp Pacai.ipa 小趴菜_v2.4.0.ipa
-          shasum -a 256 小趴菜_v2.4.0.ipa Pacai.ipa > SHA256SUMS
+          cp Pacai.ipa 小趴菜_v2.4.1.ipa
+          shasum -a 256 小趴菜_v2.4.1.ipa Pacai.ipa > SHA256SUMS
           python3 test/package.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add Pacai.ipa 小趴菜_v2.4.0.ipa SHA256SUMS
+          git add Pacai.ipa 小趴菜_v2.4.1.ipa SHA256SUMS
           git commit -m "Publish Flutter IPA for ${GITHUB_SHA::7}"
           git push origin HEAD:main

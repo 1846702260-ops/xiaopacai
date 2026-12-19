@@ -13,6 +13,7 @@ part 'preferences.dart';
 part 'agent.dart';
 part 'models.dart';
 part 'pages.dart';
+part 'chrome.dart';
 part 'photos.dart';
 part 'muse.dart';
 
@@ -824,7 +825,7 @@ class _StudioState extends State<Studio>
   Widget compose() {
     final ready = input.text.trim().isNotEmpty || photos.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(15, 5, 15, 4),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 3),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -850,7 +851,7 @@ class _StudioState extends State<Studio>
             ),
           frost(
             Padding(
-              padding: const EdgeInsets.all(3),
+              padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -880,18 +881,26 @@ class _StudioState extends State<Studio>
                               ? 2
                               : 4,
                           minLines: 1,
+                          textAlign: input.text.isEmpty
+                              ? TextAlign.center
+                              : TextAlign.start,
                           style: style(16),
                           decoration: InputDecoration(
                             filled: false,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 12,
+                            contentPadding: EdgeInsets.only(
+                              top: 9,
+                              bottom: 9,
+                              left: input.text.isEmpty && !busy && !recording
+                                  ? 36
+                                  : 0,
                             ),
                             border: InputBorder.none,
                             hintText: recording
                                 ? '正在聆听…'
                                 : isAgent
                                 ? (busy ? '追加指令…' : '交给 Hermes…')
-                                : '发消息',
+                                : '给$petName发消息',
+                            hintMaxLines: 1,
                             hintStyle: style(15, muted),
                           ),
                         ),
@@ -910,11 +919,11 @@ class _StudioState extends State<Studio>
                             size: 21,
                           ),
                         ),
-                      if (!busy && !recording)
+                      if (!busy && !recording && !ready)
                         IconButton(
                           tooltip: '语音输入',
                           constraints: const BoxConstraints.tightFor(
-                            width: 36,
+                            width: 42,
                             height: 44,
                           ),
                           onPressed: mic,
@@ -924,31 +933,26 @@ class _StudioState extends State<Studio>
                             color: Colors.white70,
                           ),
                         ),
-                      round(
-                        busy || recording
-                            ? Icons.stop_rounded
-                            : ready
-                            ? Icons.arrow_upward_rounded
-                            : Icons.graphic_eq_rounded,
-                        busy
-                            ? interrupt
-                            : recording
-                            ? stopMic
-                            : ready
-                            ? () => send()
-                            : enterVoice,
-                        bright: true,
-                        label: busy || recording
-                            ? '停止'
-                            : ready
-                            ? '发送'
-                            : '语音对话',
-                      ),
+                      if (busy || recording || ready)
+                        round(
+                          size: 40,
+                          busy || recording
+                              ? Icons.stop_rounded
+                              : Icons.arrow_upward_rounded,
+                          busy
+                              ? interrupt
+                              : recording
+                              ? stopMic
+                              : () => send(),
+                          bright: true,
+                          label: busy || recording ? '停止' : '发送',
+                        ),
                     ],
                   ),
                 ],
               ),
             ),
+            editor: true,
           ),
         ],
       ),
@@ -1520,7 +1524,7 @@ class _StudioState extends State<Studio>
                     upwards &&
                     b.maxHeight > chatEnd + 130)
                   Positioned(
-                    bottom: chatEnd,
+                    bottom: chatEnd - 26,
                     left: 0,
                     right: 0,
                     child: Center(
@@ -1536,25 +1540,21 @@ class _StudioState extends State<Studio>
                       ),
                     ),
                   ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: insetTop - 6,
+                  child: const _EdgeGlass(top: true),
+                ),
                 Positioned(top: 0, left: 0, right: 0, child: toolbar()),
-                if (!keys)
-                  const Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 44,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Colors.transparent, Color(0xbf090e10)],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: footer + (section == 0 ? 61 : 12),
+                  child: const _EdgeGlass(),
+                ),
                 Positioned(
                   key: const ValueKey('persistent-composer'),
                   bottom: 0,
@@ -1591,12 +1591,12 @@ class _StudioState extends State<Studio>
                         child: ClipRect(
                           child: OverflowBox(
                             alignment: Alignment.topCenter,
-                            minHeight: 65,
-                            maxHeight: 65,
+                            minHeight: 56,
+                            maxHeight: 56,
                             child: IgnorePointer(
                               ignoring: keys,
                               child: Opacity(
-                                opacity: (footer / 65).clamp(0, 1),
+                                opacity: (footer / 56).clamp(0, 1),
                                 child: dock(),
                               ),
                             ),

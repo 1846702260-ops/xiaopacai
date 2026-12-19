@@ -1,8 +1,10 @@
-# 小趴菜 v2.4.0 · Hermes Agent 与 nanoMuse for iPhone
+# 小趴菜 v2.4.1 · Hermes Agent 与 nanoMuse for iPhone
 
-[下载小趴菜_v2.4.0.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.4.0.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
+[下载小趴菜_v2.4.1.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.4.1.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
 
 Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证书与描述文件签名，确保签名工具同时处理 App.framework 和 Flutter.framework。升级建议保持原签名团队和包名。旧版通用模型配置可继续使用，点宠物下方的名字即可管理多个连接。
+
+<p><img src="docs/Scroll.png" alt="滚动中的聊天与三键底栏" width="320"></p>
 
 ## 聊天快捷操作
 
@@ -25,7 +27,7 @@ Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证
 
 ## 五个页面
 
-参考 [Muse from Meta 的公开页面](https://apps.apple.com/us/app/id6760173601) 中的灵感、任务和审批功能，结合 Hermes 与本地笔记设计了五个入口。点按或在悬浮底栏横滑切换，滚动时能透过磨砂栏看到后方内容。
+参考 [Muse from Meta 的公开页面](https://apps.apple.com/us/app/id6760173601) 中的灵感、任务和审批功能，结合 Hermes 与本地笔记设计了五个入口。底栏从左到右为动态、聊天、资源库。轻点或横滑切换。点子与目标可从资源库顶部或左侧抽屉进入。顶栏右侧的波形按钮可启动语音对话。
 
 - 聊天 · 在顶栏与宠物互动，引用消息、复制代码、分享文字或保存收藏。
 - 动态 · 回看本机对话与目标进展。点击继续聊，或点爱心收藏内容。这里没有接入外部新闻源。

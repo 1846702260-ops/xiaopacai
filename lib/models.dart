@@ -210,6 +210,8 @@ extension Profiles on _StudioState {
             for (final p in profiles) profileTile(p, c),
             gap,
           ],
+          if (fullEdition)
+            nativeLinks(['providers', 'models', 'media', 'usage'], modal: c),
           Text('选择服务商', style: style(14, lime, FontWeight.w600)),
           const SizedBox(height: 6),
           ListTile(

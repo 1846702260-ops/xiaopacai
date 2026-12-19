@@ -417,6 +417,11 @@ extension Pages on _StudioState {
           ),
           radius: 24,
         ),
+        if (fullEdition) ...[
+          gap,
+          rowCard(Icons.apps_rounded, '本机工作台', '原生聊天、技能、终端与设备', nativeHub),
+          nativeLinks(['chat', 'models', 'skills', 'memory']),
+        ],
         heading('灵感漫游', '换一组', () {
           page = (page + 2) % ideas.length;
           refresh();
@@ -695,6 +700,7 @@ extension Pages on _StudioState {
 
   Widget inspiration() => surface([
     headline('点子', '选一个方向，修改提示词后再发送。'),
+    if (fullEdition) nativeLinks(['ideas', 'media', 'avatar']),
     if (isMuse) museCard('ideas'),
     if (isAgent)
       rowCard(
@@ -750,6 +756,7 @@ extension Pages on _StudioState {
     final count = todos.where((v) => v['done'] == true).length;
     return surface([
       headline('目标', '本地待办与 Hermes 的执行记录'),
+      if (fullEdition) nativeLinks(['goals', 'routines', 'coding']),
       if (isMuse) museCard('goals'),
       frost(
         Padding(
@@ -861,6 +868,7 @@ extension Pages on _StudioState {
         ];
     return surface([
       headline('动态', '本机对话与目标进展'),
+      if (fullEdition) nativeLinks(['feed', 'devices', 'usage']),
       if (isMuse) museCard('feed'),
       SegmentedButton<int>(
         showSelectedIcon: false,
@@ -1147,6 +1155,17 @@ extension Pages on _StudioState {
             ],
           ),
           gap,
+          if (fullEdition) ...[
+            rowCard(Icons.apps_rounded, '本机工作台', '所有原生功能与设置', nativeHub),
+            nativeLinks([
+              'library',
+              'chatFiles',
+              'systemFiles',
+              'shared',
+              'mounts',
+              'terminal',
+            ]),
+          ],
           SegmentedButton<bool>(
             showSelectedIcon: false,
             segments: const [
@@ -1269,6 +1288,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v2.5.0', style: style(12, muted))),
+          Center(child: Text('小趴菜   v3.0.0', style: style(12, muted))),
         ]);
 }

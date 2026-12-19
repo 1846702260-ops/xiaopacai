@@ -83,6 +83,18 @@ extension Preferences on _StudioState {
                   models();
                 },
               ),
+              if (fullEdition) ...[
+                rowCard(Icons.tune, '原生设置', '模型、权限、网络与备份', () {
+                  Navigator.pop(ctx);
+                  launchNative('settings');
+                }),
+                nativeLinks([
+                  'avatar',
+                  'soul',
+                  'permissions',
+                  'backup',
+                ], modal: ctx),
+              ],
               group('外观主题', [
                 Wrap(
                   spacing: 8,
@@ -275,7 +287,7 @@ extension Preferences on _StudioState {
                 ),
               ]),
               Center(
-                child: Text('小趴菜  v2.5.0  ·  Flutter', style: style(12, muted)),
+                child: Text('小趴菜  v3.0.0  ·  Flutter', style: style(12, muted)),
               ),
             ],
           );

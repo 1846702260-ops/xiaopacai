@@ -48,3 +48,19 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with: *native
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          cache: true
+      - name: Compile full device app
+        run: bash full/build.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: native-log
+          path: build/native.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pacai-Full-3.0.0
+          path: build/Pacai-v3.0.0.ipa
+          if-no-files-found: error

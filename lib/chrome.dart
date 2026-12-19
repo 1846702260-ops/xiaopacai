@@ -271,7 +271,15 @@ extension ActionMenu on _StudioState {
       ('新对话', Icons.edit_square, open),
       ('搜索会话', Icons.search_rounded, openMenu),
       ('模型与思考强度', Icons.layers_outlined, models),
-      ('nanoMuse 工作台', Icons.bubble_chart_outlined, museHub),
+      if (fullEdition) ...[
+        ('本机工作台', Icons.apps_rounded, nativeHub),
+        ('原生主聊天', Icons.forum_outlined, () => launchNative('chat')),
+      ],
+      (
+        fullEdition ? 'nanoMuse 远程服务' : 'nanoMuse 工作台',
+        Icons.bubble_chart_outlined,
+        museHub,
+      ),
       if (isMuse && museBound && current['thread'] != null)
         ('重命名远程会话', Icons.drive_file_rename_outline, renameMuse),
       if (items.isNotEmpty) ('分享对话文字', Icons.ios_share, shareChat),

@@ -1,29 +1,35 @@
-# 小趴菜 v2.2.0 · Hermes Agent for iPhone
+# 小趴菜 v2.3.0 · Hermes Agent for iPhone
 
-[下载小趴菜_v2.2.0.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.2.0.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
+[下载小趴菜_v2.3.0.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.3.0.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
 
-Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证书与描述文件签名，确保签名工具同时处理 App.framework 和 Flutter.framework。升级建议保持原签名团队和包名。旧版通用模型配置可继续使用，点顶部模型名即可管理多个连接。
+Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证书与描述文件签名，确保签名工具同时处理 App.framework 和 Flutter.framework。升级建议保持原签名团队和包名。旧版通用模型配置可继续使用，点宠物下方的名字即可管理多个连接。
 
 ## 五个页面
 
 参考 [Muse from Meta 的公开页面](https://apps.apple.com/us/app/id6760173601) 中的灵感、任务和审批功能，结合 Hermes 与本地笔记设计了五个入口。点悬浮底栏切换，滚动时能透过磨砂栏看到后方内容。
 
 - 聊天 · 在顶栏与宠物互动，引用消息、复制代码、分享文字或保存收藏。
-- 资料 · 找回会话、收藏和笔记，笔记可转为待办。
-- 灵感 · 选择旅行、购物等模板，修改提示词后再发送。
-- 任务 · 管理本地待办，查看 Hermes 执行记录。本地待办不会自动发送给代理。
-- 更多 · 管理模型、打开 Hermes 工作台或调整个人偏好。
+- 动态 · 回看本机对话与目标进展。点击继续聊，或点爱心收藏内容。这里没有接入外部新闻源。
+- 点子 · 选择旅行、购物等模板，修改提示词后再发送。
+- 目标 · 管理本地待办，查看 Hermes 执行记录。本地待办不会自动发送给代理。
+- 资源库 · 管理会话、收藏、笔记和聊天图片。可导入不超过 64 KB 的 UTF-8 文本文件，支持 TXT、Markdown、CSV 和 JSON。通过聊天「＋」导入时会填入草稿，发送前请检查是否包含隐私信息。
 
-<p><img src="docs/Home.png" width="31%" alt="首页"> <img src="docs/Archive.png" width="31%" alt="资料"> <img src="docs/Ideas.png" width="31%" alt="灵感"></p>
-<p><img src="docs/Tasks.png" width="31%" alt="任务"> <img src="docs/More.png" width="31%" alt="更多"> <img src="docs/Chat.png" width="31%" alt="聊天"></p>
+<p><img src="docs/Home.png" width="31%" alt="首页"> <img src="docs/Feed.png" width="31%" alt="动态"> <img src="docs/Ideas.png" width="31%" alt="点子"></p>
+<p><img src="docs/Tasks.png" width="31%" alt="目标"> <img src="docs/More.png" width="31%" alt="资源库"> <img src="docs/Chat.png" width="31%" alt="聊天"></p>
+
+## 主题与宠物
+
+点右上角「… → 设置」或「资源库 → 设置」。选择极光、纯黑、紫暮、深海，拖动滑块自定义强调色和背景浓度。可为宠物改名、调整大小、切换芽芽、月兔或橘猫。点它会弹跳，拖动让它跟随手指，长按打开互动菜单。
 
 ## 添加模型
 
-进入「更多 → 模型与连接」，选预设，填写自己的 API Key，按需调整思考强度。点「测试模型」会向所选服务发送简短请求，可能产生少量费用。确认回复后点「保存并使用」。切换连接时会新建对话。
+1. 点宠物下方的名字，或打开「资源库 → 模型与连接」。选择 OpenAI、DeepSeek、阿里云、Google、OpenRouter、月之暗面、硅基流动、智谱 AI 或自定义兼容接口。
+2. 核对 HTTPS 地址，输入自己的 API Key。停顿约一秒后会向上方服务商发送密钥查询模型列表。查询不附带聊天记录。请仅向可信服务填写密钥。
+3. 点「选择模型」搜索模型 ID。服务商返回的列表可能包含语音、嵌入等非聊天模型，也可能不提供列表。可直接手填已知的聊天模型 ID。
+4. 按需调整思考强度。默认沿用服务端设置。点「测试模型」会发送一句简短请求，可能产生费用。确认回复后点「保存并使用」。切换连接会新建对话。
+5. 进入已保存连接右侧的菜单可修改、重新测试或移除。遇到钥匙串权限错误，请核对自签团队和应用标识。更换服务地址时请重新填写密钥。
 
-预设包括 GPT-5 mini、GPT-4.1 mini、DeepSeek V4 Flash / Pro、通义千问 Plus、Gemini 2.5 Flash 和通过 OpenRouter 接入的 Claude Sonnet 4.6。也可以添加兼容接口。默认沿用服务端思考设置，其他档位根据模型显示，实际支持取决于服务端。
-
-<p><img src="docs/Models.png" width="31%" alt="预设"> <img src="docs/Model.png" width="31%" alt="添加连接"> <img src="docs/Settings.png" width="31%" alt="设置"></p>
+<p><img src="docs/Models.png" width="31%" alt="服务商"> <img src="docs/Model.png" width="31%" alt="添加连接"> <img src="docs/Settings.png" width="31%" alt="设置"></p>
 
 ## 连接到自己的 Hermes
 
@@ -32,7 +38,7 @@ Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证
 1. 在主机的 `~/.hermes/.env` 中设置 `API_SERVER_ENABLED=true` 和 `API_SERVER_KEY`。可用 `openssl rand -hex 32` 生成随机密钥。不要把密钥写进仓库、聊天或 URL。
 2. 执行 `hermes gateway`，已有服务则重启。默认监听 `127.0.0.1:8642`。参见[上游 API Server 文档](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/api-server.md)。
 3. 让手机通过受信任的 HTTPS 地址访问该服务。推荐私网 VPN 和 HTTPS 反向代理，保留 Authorization、/api 和 /v1 路径，关闭 SSE 响应缓冲。请勿将无认证的网关或本地终端直接暴露到公网。使用 Tailscale 时，可在主机已加入同一私网且启用 HTTPS 后通过 `tailscale serve --bg http://127.0.0.1:8642` 获取私网 HTTPS 地址。手机需连接同一私网。
-4. 在手机进入「更多 → 模型与连接 → Hermes Agent」，输入 HTTPS 根地址或以 /v1 结尾的地址，以及主机上的 `API_SERVER_KEY`。这是网关密钥，和模型供应商密钥不同。不要填手机自己的 localhost 或主机的 Dashboard 地址。
+4. 在手机进入「资源库 → 模型与连接 → Hermes Agent」，输入 HTTPS 根地址或以 /v1 结尾的地址，以及主机上的 `API_SERVER_KEY`。这是网关密钥，和模型供应商密钥不同。不要填手机自己的 localhost 或主机的 Dashboard 地址。
 5. 点击「测试连接」校验 /v1/models 和 /v1/capabilities，再点「保存并使用」。在首页发送一句“请只回复连接成功”，验证模型能工作。工具在网关主机执行，可在服务端配置沙箱和审批策略。
 
 ## 手机上能做什么
@@ -64,3 +70,6 @@ bash build.sh
 本地构建产物为 `build/Pacai.ipa`。在仓库根目录运行 `python3 test/package.py` 可验证仓库成品的哈希、版本、CPU 架构、Flutter 引擎和场景资源。
 
 **协议联调** 使用 [Hermes 上游 050b618](https://github.com/NousResearch/hermes-agent/tree/050b618bfbc732d0c5c8ad3994a3bd121758d752)。在安装了这个版本的 Hermes 与 aiohttp 的 Python 环境中执行 `python tool/hermes_fixture.py`，需要 PATH 中包含 Dart。测试在回环地址启动上游 API Server，用模拟代理代替模型与工具执行，验证能力发现、两轮会话、工具事件、增量回复、拒绝审批、追加指令和停止请求。未接入个人网关，真机自签、系统权限、语音及真实模型执行仍需实测。
+
+
+**iPhone 模拟器**　[交互检查](https://github.com/1846702260-ops/xiaopacai/actions/workflows/simulator.yml) 使用单独的测试入口，点按聊天编辑器后等待四秒，检查系统键盘高度与焦点，并用测试值验证钥匙串。发布包只使用 lib/main.dart 入口。

@@ -20,31 +20,35 @@ void main() {
 }
 
 class Pocket extends StatelessWidget {
-  const Pocket({super.key});
+  final Future<List<String>> Function(String, String) discovery;
+  const Pocket({super.key, this.discovery = discoverModels});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner: false,
-    title: '小趴菜',
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: ink,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: lime,
+  Widget build(BuildContext context) => ValueListenableBuilder<Color>(
+    valueListenable: accent,
+    builder: (context, color, _) => MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: '小趴菜',
+      theme: ThemeData(
         brightness: Brightness.dark,
-        primary: lime,
-        surface: panel,
-      ),
-      useMaterial3: true,
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: .055),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide.none,
+        scaffoldBackgroundColor: ink,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: lime,
+          brightness: Brightness.dark,
+          primary: lime,
+          surface: panel,
+        ),
+        useMaterial3: true,
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white.withValues(alpha: .055),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: BorderSide.none,
+          ),
         ),
       ),
+      home: Studio(discovery: discovery),
     ),
-    home: const Studio(),
   );
 }
 
@@ -87,13 +91,15 @@ const recap = '请根据本段对话生成小趴菜晚报，分成「聊了什�
 typedef Data = Map<String, dynamic>;
 
 class Studio extends StatefulWidget {
-  const Studio({super.key});
+  final Future<List<String>> Function(String, String) discovery;
+  const Studio({super.key, this.discovery = discoverModels});
   @override
   State<Studio> createState() => _StudioState();
 }
 
 class _StudioState extends State<Studio> with WidgetsBindingObserver {
   static const platform = MethodChannel('pocket');
+  final composerFocus = FocusNode();
   final input = TextEditingController(), scroll = ScrollController();
   final scaffold = GlobalKey<ScaffoldState>();
   List<dynamic> history = [];
@@ -122,7 +128,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
       showPet = true,
       progress = true,
       controlling = false;
-  int plays = 0;
+  int plays = 0, skin = 0, backdrop = 0;
+  double petSize = 66, haze = 1;
+  String petName = '小趴菜';
+  bool gallery = false, archiveOpen = false;
+  int feed = 0;
+
   double font = 16, rate = 1;
   Hermes? connection;
   Data? approval;
@@ -136,6 +147,9 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     platform.setMethodCallHandler(receive);
     call('load');
     call('restore');
+    composerFocus.addListener(() {
+      if (composerFocus.hasFocus && !upwards) bottom();
+    });
     input.addListener(() {
       refresh();
       if (recording) return;
@@ -166,9 +180,15 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     platform.setMethodCallHandler(null);
     draftTimer?.cancel();
+    composerFocus.dispose();
     input.dispose();
     scroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (composerFocus.hasFocus && !upwards) bottom();
   }
 
   @override
@@ -231,6 +251,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         progress = data['progress'] ?? true;
         rate = (data['rate'] ?? 1).toDouble();
         font = (data['font'] ?? 16).toDouble();
+        skin = data['skin'] ?? 0;
+        backdrop = data['backdrop'] ?? 0;
+        petSize = (data['petSize'] ?? 66).toDouble();
+        haze = (data['haze'] ?? 1).toDouble();
+        petName = data['petName'] ?? '小趴菜';
+        accent.value = Color(data['accent'] ?? 0xffd8fc88);
         plays = data['plays'] ?? 0;
         stream = data['stream'] ?? true;
       case 'saved':
@@ -241,6 +267,13 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
           notice('模型配置已更新');
         } else {
           notice('钥匙串写入失败');
+        }
+      case 'file':
+        clipItem(notes, v);
+        if (section == 0) {
+          composeDraft(v);
+        } else {
+          notice('已保存到资源库');
         }
       case 'photo':
         photo = v;
@@ -289,6 +322,12 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         'font': font,
         'rate': rate,
         'plays': plays,
+        'skin': skin,
+        'petSize': petSize,
+        'petName': petName,
+        'backdrop': backdrop,
+        'haze': haze,
+        'accent': lime.toARGB32(),
         'persona': persona,
         'auto': auto,
         'stream': stream,
@@ -476,7 +515,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
     final messages = <Data>[
       {
         'role': 'system',
-        'content': persona.isEmpty ? '你是小趴菜，温暖、自然、简洁的中文助手。' : persona,
+        'content': persona.isEmpty ? '你是$petName，温暖、自然、简洁的中文助手。' : persona,
       },
     ];
     for (final m in items.skip(math.max(0, items.length - 16))) {
@@ -527,10 +566,10 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
           if (!mine)
             Row(
               children: [
-                const Icon(Icons.auto_awesome_rounded, color: lime, size: 18),
+                Icon(Icons.auto_awesome_rounded, color: lime, size: 18),
                 const SizedBox(width: 9),
                 Text(
-                  digest ? '小趴菜晚报' : '小趴菜',
+                  digest ? '${petName}晚报' : petName,
                   style: style(14, lime, FontWeight.w600),
                 ),
               ],
@@ -583,7 +622,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                 padding: const EdgeInsets.only(top: 12, bottom: 6),
                 child: Row(
                   children: [
-                    const Icon(Icons.timeline, size: 16, color: lime),
+                    Icon(Icons.timeline, size: 16, color: lime),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -678,7 +717,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
               Row(
                 children: [
                   const SizedBox(width: 14),
-                  const Icon(Icons.format_quote, color: lime),
+                  Icon(Icons.format_quote, color: lime),
                   Expanded(
                     child: Text(
                       replyQuote,
@@ -713,7 +752,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                         ? null
                         : () {
                             if (online) {
-                              call('photo');
+                              attachments();
                             } else {
                               models();
                             }
@@ -722,16 +761,28 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                   ),
                   Expanded(
                     child: TextField(
+                      key: const ValueKey('chat-field'),
+                      focusNode: composerFocus,
+                      keyboardType: TextInputType.multiline,
+                      textInputAction: TextInputAction.newline,
+                      onTap: () {
+                        if (!upwards) bottom();
+                      },
                       controller: input,
                       maxLines: MediaQuery.sizeOf(context).height < 700 ? 2 : 4,
                       minLines: 1,
                       style: style(16),
-                      decoration: InputDecoration.collapsed(
+                      decoration: InputDecoration(
+                        filled: false,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        border: InputBorder.none,
                         hintText: recording
                             ? '正在聆听…'
                             : isAgent
                             ? (busy ? '追加指令…' : '交给 Hermes…')
-                            : '和小趴菜说说话…',
+                            : '发消息',
                         hintStyle: style(15, muted),
                       ),
                     ),
@@ -790,7 +841,25 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               gap,
-              Text('我的对话', style: style(24, Colors.white, FontWeight.w600)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      petName,
+                      overflow: TextOverflow.ellipsis,
+                      style: style(24, Colors.white, FontWeight.w600),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '设置',
+                    onPressed: () {
+                      Navigator.pop(context);
+                      settings();
+                    },
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                ],
+              ),
               gap,
               TextField(
                 onChanged: (v) => setState(() => query = v),
@@ -803,6 +872,32 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
               Expanded(
                 child: ListView(
                   children: [
+                    if (query.isEmpty) ...[
+                      for (int i = 0; i < sections.length; i++)
+                        ListTile(
+                          selected: i == section,
+                          selectedTileColor: Colors.white10,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(25),
+                          ),
+                          leading: Icon(symbols[i]),
+                          title: Text(sections[i]),
+                          onTap: () {
+                            Navigator.pop(context);
+                            jump(i);
+                          },
+                        ),
+                      ListTile(
+                        leading: const Icon(Icons.hub_outlined),
+                        title: const Text('模型与连接'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          models();
+                        },
+                      ),
+                      const Divider(),
+                      heading('我的对话'),
+                    ],
                     if (list.isEmpty) Text('还没有匹配的对话', style: style(14, muted)),
                     for (final pin in [true, false])
                       for (final c in list.where(
@@ -936,7 +1031,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(20),
             ),
             tileColor: panel,
-            leading: const Icon(Icons.nightlight_round, color: lime),
+            leading: Icon(Icons.nightlight_round, color: lime),
             title: const Text('小趴菜晚报'),
             subtitle: Text(online ? '整理本次对话最近 15 条消息' : '本地摘录最近话题'),
             trailing: const Icon(Icons.arrow_forward_rounded),
@@ -995,7 +1090,10 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
         child: Column(
           children: [
-            Text('小趴菜 · 语音对话', style: style(18, Colors.white, FontWeight.w600)),
+            Text(
+              '$petName · 语音对话',
+              style: style(18, Colors.white, FontWeight.w600),
+            ),
             const Spacer(flex: 3),
             if (recording || busy || speaking >= 0) const VoicePulse(),
             Text(caption, style: style(14, lime)),
@@ -1091,32 +1189,58 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
           return Stack(
             fit: StackFit.expand,
             children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: math.max(310, b.maxHeight * .65),
-                child: Opacity(
-                  opacity: section == 0 && items.isEmpty
-                      ? .88
-                      : section == 0
-                      ? .12
-                      : .34,
-                  child: motion
-                      ? const Aurora()
-                      : Image.asset(art, fit: BoxFit.cover),
-                ),
+              ColoredBox(
+                color: [
+                  ink,
+                  Colors.black,
+                  const Color(0xff0d0c19),
+                  const Color(0xff101722),
+                ][backdrop],
               ),
+              if (backdrop != 1)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: math.max(310, b.maxHeight * .65),
+                  child: Opacity(
+                    opacity:
+                        haze *
+                        (section == 0 && items.isEmpty
+                            ? .88
+                            : section == 0
+                            ? .12
+                            : .34),
+                    child: backdrop > 1
+                        ? DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                center: const Alignment(.5, -.46),
+                                radius: .9,
+                                colors: [
+                                  backdrop == 2
+                                      ? const Color(0xff8a5ac9)
+                                      : const Color(0xff2287ad),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          )
+                        : motion
+                        ? const Aurora()
+                        : Image.asset(art, fit: BoxFit.cover),
+                  ),
+                ),
               if (section == 0)
                 (items.isEmpty ? landing() : conversation())
               else if (section == 1)
-                archivePage()
+                activityPage()
               else if (section == 2)
                 inspiration()
               else if (section == 3)
                 tasks()
               else
-                more(),
+                libraryPage(),
               if (section == 0 &&
                   items.isNotEmpty &&
                   upwards &&
@@ -1158,6 +1282,7 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                   ),
                 ),
               Positioned(
+                key: const ValueKey('persistent-composer'),
                 bottom: keys ? 0 : MediaQuery.paddingOf(context).bottom,
                 left: 0,
                 right: 0,
@@ -1174,7 +1299,11 @@ class _StudioState extends State<Studio> with WidgetsBindingObserver {
                         ),
                         child: SingleChildScrollView(child: taskBar()),
                       ),
-                    if (section == 0) compose(),
+                    if (section == 0)
+                      KeyedSubtree(
+                        key: const ValueKey('editor'),
+                        child: compose(),
+                      ),
                     if (!keys) dock(),
                   ],
                 ),

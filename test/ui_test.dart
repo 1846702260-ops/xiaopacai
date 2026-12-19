@@ -17,6 +17,7 @@ void main() {
       call,
     ) async {
       messages.add(call.arguments);
+      if (call.method == 'saveProfile') return 'ok';
       return null;
     });
     Future<void> native(String key, dynamic value) async {
@@ -41,7 +42,18 @@ void main() {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(393, 852);
     t.view.padding = const FakeViewPadding(top: 50, bottom: 34);
-    await t.pumpWidget(RepaintBoundary(key: key, child: const Pocket()));
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: Pocket(
+          discovery: (url, secret) async {
+            expect(url, 'https://api.openai.com/v1/models');
+            expect(secret, 'example-token');
+            return ['gpt-4.1-mini', 'gpt-5-mini'];
+          },
+        ),
+      ),
+    );
     Future<void> snap(String name) async {
       await t.pump(const Duration(milliseconds: 500));
       await t.runAsync(() async {
@@ -96,31 +108,53 @@ void main() {
 
     await tap(find.byTooltip('收藏或引用'));
     await tap(find.text('收藏到资料'));
-    await tap(find.byTooltip('资料'));
+    await tap(find.byTooltip('动态'));
+    await snap('Feed');
+    await tap(find.byTooltip('资源库'));
+    await tap(find.text('会话、收藏与笔记'));
     await tap(find.text('收藏'));
     await snap('Archive');
-    await tap(find.byTooltip('灵感'));
+    await tap(find.byTooltip('点子'));
     await snap('Ideas');
-    await tap(find.byTooltip('任务'));
+    await tap(find.byTooltip('目标'));
     await tap(find.text('新建待办'));
     await t.enterText(find.byType(TextFormField).last, '整理旅行清单');
     await tap(find.text('保存'));
     await snap('Tasks');
     await tap(find.byType(Checkbox).first);
-    await tap(find.byTooltip('更多'));
+    await tap(find.byTooltip('资源库'));
     await snap('More');
     await tap(find.text('模型与连接'));
     await snap('Models');
-    await tap(find.text('OpenAI · GPT-5 mini'));
+    await tap(find.text('OpenAI'));
+    await t.enterText(find.byKey(const ValueKey('API Key')), 'example-token');
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    await tap(find.text('选择模型 · 2'));
+    await tap(find.text('gpt-5-mini'));
     expect(find.text('测试模型'), findsOneWidget);
     await tap(find.text('高'));
     await snap('Model');
-    await tap(find.byIcon(Icons.close).last);
+    await t.ensureVisible(find.text('保存并使用'));
+    await t.pump();
+    await tap(find.text('保存并使用'));
+    expect(
+      messages.any((m) => m['model'] == 'gpt-5-mini' && m['effort'] == 'high'),
+      isTrue,
+    );
+    await tap(find.byTooltip('资源库'));
     await t.tap(find.text('设置'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
     expect(find.text('宠物待机动画'), findsOneWidget);
-    await snap("Settings");
+    await snap('Settings');
+    await tap(find.text('紫暮'));
+    await t.ensureVisible(find.text('月兔'));
+    await t.pump();
+    await tap(find.text('月兔'));
+    await snap('Pet');
+    await t.ensureVisible(find.byIcon(Icons.close).first);
+    await t.pump();
     await t.tap(find.byIcon(Icons.close).first);
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));

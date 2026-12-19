@@ -269,7 +269,7 @@ extension AgentActions on _StudioState {
         children: [
           Row(
             children: [
-              const Icon(Icons.hub_outlined, size: 17, color: lime),
+              Icon(Icons.hub_outlined, size: 17, color: lime),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -332,7 +332,7 @@ extension AgentActions on _StudioState {
       children: [
         for (final item in entries)
           ListTile(
-            leading: const Icon(Icons.bolt, color: lime),
+            leading: Icon(Icons.bolt, color: lime),
             title: SelectableText(item),
           ),
       ],
@@ -469,7 +469,7 @@ extension AgentActions on _StudioState {
       (c) => Column(
         children: [
           ListTile(
-            leading: const Icon(Icons.cloud_outlined, color: lime),
+            leading: Icon(Icons.cloud_outlined, color: lime),
             title: const Text('远程会话'),
             subtitle: const Text('查看网关历史，继续已有对话'),
             onTap: () {
@@ -478,7 +478,7 @@ extension AgentActions on _StudioState {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.auto_awesome_outlined, color: lime),
+            leading: Icon(Icons.auto_awesome_outlined, color: lime),
             title: const Text('已安装技能'),
             subtitle: const Text('选择技能，添加到输入框'),
             onTap: () {
@@ -487,7 +487,7 @@ extension AgentActions on _StudioState {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.extension_outlined, color: lime),
+            leading: Icon(Icons.extension_outlined, color: lime),
             title: const Text('工具集'),
             onTap: () {
               Navigator.pop(c);
@@ -506,7 +506,7 @@ extension AgentActions on _StudioState {
           for (final chat in history)
             if (chat['run'] != null && chat['gateway'] == config['url'])
               ListTile(
-                leading: const Icon(Icons.pending_actions, color: lime),
+                leading: Icon(Icons.pending_actions, color: lime),
                 title: Text(chat['items'].last['content'], maxLines: 1),
                 subtitle: const Text('重新连接未结束的任务'),
                 onTap: () {

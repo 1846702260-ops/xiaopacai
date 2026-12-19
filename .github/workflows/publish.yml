@@ -21,5 +21,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$VERSION" "小趴菜_v$VERSION.ipa" SHA256SUMS \
+          cp "小趴菜_v$VERSION.ipa" "Pacai-v$VERSION.ipa"
+          shasum -a 256 "Pacai-v$VERSION.ipa" > SHA256SUMS
+          gh release create "v$VERSION" "Pacai-v$VERSION.ipa#小趴菜_v$VERSION.ipa" SHA256SUMS \
             --target "$GITHUB_SHA" --title "小趴菜 v$VERSION · Flutter for iPhone" --notes-file notes.md

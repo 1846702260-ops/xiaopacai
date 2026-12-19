@@ -1,9 +1,9 @@
 part of 'main.dart';
 
-const sections = ['聊天', '资料', '灵感', '任务', '更多'];
+const sections = ['聊天', '动态', '点子', '目标', '资源库'];
 const symbols = [
   Icons.chat_bubble_outline_rounded,
-  Icons.auto_stories_outlined,
+  Icons.feed_outlined,
   Icons.lightbulb_outline_rounded,
   Icons.check_box_outlined,
   Icons.widgets_outlined,
@@ -33,7 +33,11 @@ Widget frost(Widget child, {double radius = 30, bool flat = false}) =>
     );
 
 extension Pages on _StudioState {
-  double get insetTop => MediaQuery.paddingOf(context).top + 76;
+  double get avatarSize => MediaQuery.viewInsetsOf(context).bottom > 0
+      ? math.min(petSize, 44)
+      : petSize;
+  double get headerHeight => showPet ? avatarSize + 36 : 58;
+  double get insetTop => MediaQuery.paddingOf(context).top + headerHeight + 6;
   double get insetEnd => MediaQuery.viewInsetsOf(context).bottom > 0
       ? 10
       : MediaQuery.paddingOf(context).bottom + 86;
@@ -56,6 +60,7 @@ extension Pages on _StudioState {
     FocusScope.of(context).unfocus();
     stopMic();
     if (haptics) HapticFeedback.selectionClick();
+    archiveOpen = false;
     section = i;
     if (i == 0 && items.isNotEmpty) bottom();
     refresh();
@@ -79,26 +84,31 @@ extension Pages on _StudioState {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => jump(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 240),
-                        height: 48,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(25),
-                          color: section == i
-                              ? const Color(0x26ffffff)
-                              : Colors.transparent,
-                        ),
-                        child: Center(
-                          child: Badge(
-                            isLabelVisible:
-                                i == 3 && (approval != null || busy),
-                            backgroundColor: lime,
-                            child: Icon(
-                              symbols[i],
-                              color: section == i
-                                  ? Colors.white
-                                  : const Color(0xffb9bfc0),
-                              size: 25,
+                      child: AnimatedScale(
+                        scale: section == i ? 1 : .9,
+                        duration: const Duration(milliseconds: 340),
+                        curve: Curves.easeOutBack,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 240),
+                          height: 48,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(25),
+                            color: section == i
+                                ? const Color(0x26ffffff)
+                                : Colors.transparent,
+                          ),
+                          child: Center(
+                            child: Badge(
+                              isLabelVisible:
+                                  i == 3 && (approval != null || busy),
+                              backgroundColor: lime,
+                              child: Icon(
+                                symbols[i],
+                                color: section == i
+                                    ? Colors.white
+                                    : const Color(0xffb9bfc0),
+                                size: 25,
+                              ),
                             ),
                           ),
                         ),
@@ -117,123 +127,122 @@ extension Pages on _StudioState {
     Padding(
       padding: EdgeInsets.fromLTRB(
         14,
-        MediaQuery.paddingOf(context).top + 4,
+        MediaQuery.paddingOf(context).top + 3,
         14,
-        7,
+        3,
       ),
-      child: Row(
-        children: [
-          frost(
-            IconButton(
-              tooltip: '会话记录',
-              icon: const Icon(Icons.menu_rounded, size: 21),
-              onPressed: () {
-                query = '';
-                scaffold.currentState?.openDrawer();
-              },
+      child: SizedBox(
+        height: headerHeight,
+        child: Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            Align(
+              alignment: Alignment.topLeft,
+              child: frost(
+                IconButton(
+                  tooltip: '会话记录',
+                  icon: const Icon(Icons.menu_rounded, size: 21),
+                  onPressed: () {
+                    query = '';
+                    scaffold.currentState?.openDrawer();
+                  },
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (showPet) pet(49),
-                Flexible(
-                  child: GestureDetector(
-                    onTap: models,
-                    behavior: HitTestBehavior.opaque,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          section == 0 ? '小趴菜' : sections[section],
-                          style: style(17, Colors.white, FontWeight.w600),
+                if (showPet) pet(avatarSize),
+                GestureDetector(
+                  onTap: models,
+                  behavior: HitTestBehavior.opaque,
+                  child: frost(
+                    Container(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width - 205,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        petName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style(15, Colors.white, FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Align(
+              alignment: Alignment.topRight,
+              child: frost(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '语音模式',
+                      constraints: const BoxConstraints.tightFor(
+                        width: 39,
+                        height: 44,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: () {
+                        jump(0);
+                        enterVoice();
+                      },
+                      icon: const Icon(Icons.graphic_eq_rounded, size: 21),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: '更多操作',
+                      icon: const Icon(Icons.more_horiz_rounded),
+                      padding: EdgeInsets.zero,
+                      onSelected: (v) {
+                        if (v == 'new') open();
+                        if (v == 'models') models();
+                        if (v == 'settings') settings();
+                        if (v == 'share') shareChat();
+                        if (v == 'history') {
+                          query = '';
+                          scaffold.currentState?.openDrawer();
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: 'new', child: Text('新对话')),
+                        const PopupMenuItem(
+                          value: 'models',
+                          child: Text('模型与思考强度'),
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                online ? profileLabel(config) : '添加模型',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: style(11, Colors.white70),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.keyboard_arrow_down,
-                              color: Colors.white70,
-                              size: 14,
-                            ),
-                          ],
+                        const PopupMenuItem(
+                          value: 'history',
+                          child: Text('搜索会话'),
+                        ),
+                        if (items.isNotEmpty)
+                          const PopupMenuItem(
+                            value: 'share',
+                            child: Text('分享对话文字'),
+                          ),
+                        const PopupMenuItem(
+                          value: 'settings',
+                          child: Text('设置'),
                         ),
                       ],
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 5),
-          frost(
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: '语音模式',
-                  constraints: const BoxConstraints.tightFor(
-                    width: 39,
-                    height: 44,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: () {
-                    jump(0);
-                    enterVoice();
-                  },
-                  icon: const Icon(Icons.graphic_eq_rounded, size: 21),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: '更多操作',
-                  icon: const Icon(Icons.more_horiz_rounded),
-                  padding: EdgeInsets.zero,
-                  onSelected: (v) {
-                    if (v == 'new') open();
-                    if (v == 'models') models();
-                    if (v == 'settings') settings();
-                    if (v == 'share') shareChat();
-                    if (v == 'history') {
-                      query = '';
-                      scaffold.currentState?.openDrawer();
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'new', child: Text('新对话')),
-                    const PopupMenuItem(
-                      value: 'models',
-                      child: Text('模型与思考强度'),
-                    ),
-                    const PopupMenuItem(value: 'history', child: Text('搜索会话')),
-                    if (items.isNotEmpty)
-                      const PopupMenuItem(
-                        value: 'share',
-                        child: Text('分享对话文字'),
-                      ),
-                    const PopupMenuItem(value: 'settings', child: Text('设置')),
                   ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
     radius: 0,
     flat: true,
   );
   Widget surface(List<Widget> children, {String? id}) => ListView(
-    key: PageStorageKey(id ?? sections[section]),
+    key: PageStorageKey(id ?? (archiveOpen ? 'archive' : sections[section])),
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     padding: EdgeInsets.fromLTRB(19, insetTop + 12, 19, insetEnd + 12),
     children: children,
@@ -255,7 +264,7 @@ extension Pages on _StudioState {
     String sub,
     VoidCallback tap, {
     Widget? end,
-    Color tint = lime,
+    Color? tint,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 9),
     child: Material(
@@ -271,10 +280,10 @@ extension Pages on _StudioState {
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: tint.withValues(alpha: .09),
+            color: (tint ?? lime).withValues(alpha: .09),
             borderRadius: BorderRadius.circular(13),
           ),
-          child: Icon(icon, size: 20, color: tint),
+          child: Icon(icon, size: 20, color: tint ?? lime),
         ),
         title: Text(
           title,
@@ -567,6 +576,9 @@ extension Pages on _StudioState {
     }
     input.selection = TextSelection.collapsed(offset: input.text.length);
     jump(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && section == 0) composerFocus.requestFocus();
+    });
   }
 
   void shareText(String text) =>
@@ -702,7 +714,10 @@ extension Pages on _StudioState {
       (m) => m.toString().toLowerCase().contains(search.toLowerCase()),
     );
     return surface([
-      headline('我的资料', '搜索聊天、收藏回复，或写一条私人笔记。'),
+      heading('我的资料', '返回资源库', () {
+        archiveOpen = false;
+        refresh();
+      }),
       TextFormField(
         initialValue: search,
         onChanged: (v) {
@@ -756,7 +771,7 @@ extension Pages on _StudioState {
   }
 
   Widget inspiration() => surface([
-    headline('灵感库', '选一个方向，修改提示词后再发送。'),
+    headline('点子', '选一个方向，修改提示词后再发送。'),
     if (isAgent)
       rowCard(
         Icons.extension_outlined,
@@ -810,7 +825,7 @@ extension Pages on _StudioState {
   Widget tasks() {
     final count = todos.where((v) => v['done'] == true).length;
     return surface([
-      headline('任务中心', '本地待办与 Hermes 的执行记录'),
+      headline('目标', '本地待办与 Hermes 的执行记录'),
       frost(
         Padding(
           padding: const EdgeInsets.all(18),
@@ -907,46 +922,262 @@ extension Pages on _StudioState {
     ]);
   }
 
-  Widget more() => surface([
-    headline('更多', '管理连接与偏好'),
-    rowCard(
-      Icons.auto_awesome_outlined,
-      '模型与连接',
-      online ? profileLabel(config) : '添加 Hermes 或通用模型',
-      models,
-    ),
-    rowCard(Icons.tune_rounded, '设置', '宠物、字体、角色、语音与本机数据', settings),
-    heading('Hermes Agent'),
-    rowCard(
-      Icons.hub_outlined,
-      '工作台',
-      isAgent ? '查看会话、技能和工具' : '连接自己的 Hermes 网关',
-      isAgent ? hub : models,
-    ),
-    if (isAgent) ...[
-      rowCard(
-        Icons.cloud_outlined,
-        '远程会话',
-        '继续服务器上的对话',
-        () => resources('远程会话', '/api/sessions'),
+  Widget activityPage() {
+    final events =
+        <({String title, String text, IconData icon, VoidCallback tap})>[
+          for (final chat in history.where((c) => c['items'].isNotEmpty))
+            (
+              title:
+                  chat['title']?.toString() ??
+                  chat['items'].first['content'].toString(),
+              text: chat['items'].last['content'].toString(),
+              icon: Icons.forum_outlined,
+              tap: () => open(chat),
+            ),
+        ];
+    return surface([
+      headline('动态', '本机对话与目标进展'),
+      SegmentedButton<int>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: 0, label: Text('最近对话')),
+          ButtonSegment(value: 1, label: Text('目标进展')),
+        ],
+        selected: {feed},
+        onSelectionChanged: (v) {
+          feed = v.first;
+          refresh();
+        },
       ),
-      rowCard(
-        Icons.extension_outlined,
-        '工具集',
-        '查看启用状态与工具清单',
-        () => resources('工具集', '/v1/toolsets'),
+      gap,
+      if (feed == 0) ...[
+        if (events.isEmpty)
+          rowCard(Icons.chat_outlined, '开始第一段对话', '对话摘要会出现在这里', () => jump(0)),
+        for (final e in events)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(e.icon, color: lime),
+                title: Text(
+                  e.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: style(18, Colors.white, FontWeight.w600),
+                ),
+                subtitle: Text(
+                  e.text,
+                  maxLines: 5,
+                  overflow: TextOverflow.ellipsis,
+                  style: style(15, muted),
+                ),
+                onTap: e.tap,
+              ),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: '收藏动态',
+                    onPressed: () {
+                      clipItem(clips, e.text);
+                      notice('已收藏到资源库');
+                    },
+                    icon: const Icon(Icons.favorite_border),
+                  ),
+                  TextButton.icon(
+                    onPressed: e.tap,
+                    icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                    label: const Text('继续聊'),
+                  ),
+                ],
+              ),
+              const Divider(color: rim),
+            ],
+          ),
+      ] else ...[
+        if (todos.isEmpty)
+          rowCard(Icons.flag_outlined, '创建目标', '设置第一项待办', () => jump(3)),
+        for (final v in todos)
+          rowCard(
+            v['done'] == true ? Icons.check_circle : Icons.timelapse,
+            v['text'],
+            '${v["date"]} · ${v["done"] == true ? "已完成" : "追踪中"}',
+            () => itemMenu(todos, v),
+          ),
+      ],
+    ]);
+  }
+
+  List<String> get media => [
+    for (final c in history)
+      for (final m in c['items'])
+        if (m['image'] is String) m['image'] as String,
+  ];
+  void attachments() {
+    sheet(
+      '添加附件',
+      (c) => Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('从相册选择图片'),
+            onTap: () {
+              Navigator.pop(c);
+              call('photo');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('导入文本文件'),
+            subtitle: const Text('TXT、Markdown、CSV、JSON · 最多 64 KB'),
+            onTap: () {
+              Navigator.pop(c);
+              call('file');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.collections_outlined),
+            title: const Text('从资源库选取'),
+            onTap: () {
+              Navigator.pop(c);
+              gallery = true;
+              jump(4);
+            },
+          ),
+        ],
       ),
-    ],
-    heading('快捷操作'),
-    rowCard(Icons.ios_share, '分享当前对话', '仅分享文字，不含图片或连接配置', () {
-      if (items.isEmpty) {
-        notice('请先打开一段对话');
-        return;
-      }
-      shareChat();
-    }),
-    rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
-    gap,
-    Center(child: Text('小趴菜   v2.2.0', style: style(12, muted))),
-  ]);
+    );
+  }
+
+  Widget libraryPage() => archiveOpen
+      ? archivePage()
+      : surface([
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '资源库',
+                  style: style(26, Colors.white, FontWeight.bold),
+                ),
+              ),
+              TextButton(onPressed: settings, child: const Text('设置')),
+            ],
+          ),
+          gap,
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('文件')),
+              ButtonSegment(value: true, label: Text('图片')),
+            ],
+            selected: {gallery},
+            onSelectionChanged: (s) {
+              gallery = s.first;
+              refresh();
+            },
+          ),
+          gap,
+          if (gallery) ...[
+            if (media.isEmpty) Text('聊天中发送的图片会保存在这里。', style: style(14, muted)),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final data in media)
+                  GestureDetector(
+                    onTap: () => sheet(
+                      '图片',
+                      (c) => Column(
+                        children: [
+                          Image.memory(base64Decode(data)),
+                          gap,
+                          FilledButton(
+                            onPressed: () {
+                              Navigator.pop(c);
+                              photo = data;
+                              jump(0);
+                            },
+                            child: const Text('带入聊天'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: Image.memory(
+                        base64Decode(data),
+                        width: (MediaQuery.sizeOf(context).width - 58) / 3,
+                        height: 104,
+                        fit: BoxFit.cover,
+                        cacheWidth: 320,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ] else ...[
+            rowCard(
+              Icons.folder_open_outlined,
+              '会话、收藏与笔记',
+              '${history.length} 段会话 · ${clips.length} 个收藏 · ${notes.length} 篇笔记',
+              () {
+                archiveOpen = true;
+                refresh();
+              },
+            ),
+            rowCard(
+              Icons.upload_file_rounded,
+              '导入文本文件',
+              '保存为本地笔记，可带入聊天',
+              () => call('file'),
+            ),
+            for (final note in notes)
+              rowCard(
+                Icons.description_outlined,
+                note['text'],
+                note['date'],
+                () => itemMenu(notes, note),
+              ),
+
+            heading('连接'),
+            rowCard(
+              Icons.auto_awesome_outlined,
+              '模型与连接',
+              online ? profileLabel(config) : '添加 Hermes 或通用模型',
+              models,
+            ),
+          ],
+          heading('Hermes Agent'),
+          rowCard(
+            Icons.hub_outlined,
+            '工作台',
+            isAgent ? '查看会话、技能和工具' : '连接自己的 Hermes 网关',
+            isAgent ? hub : models,
+          ),
+          if (isAgent) ...[
+            rowCard(
+              Icons.cloud_outlined,
+              '远程会话',
+              '继续服务器上的对话',
+              () => resources('远程会话', '/api/sessions'),
+            ),
+            rowCard(
+              Icons.extension_outlined,
+              '工具集',
+              '查看启用状态与工具清单',
+              () => resources('工具集', '/v1/toolsets'),
+            ),
+          ],
+          heading('快捷操作'),
+          rowCard(Icons.ios_share, '分享当前对话', '仅分享文字，不含图片或连接配置', () {
+            if (items.isEmpty) {
+              notice('请先打开一段对话');
+              return;
+            }
+            shareChat();
+          }),
+          rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
+          gap,
+          Center(child: Text('小趴菜   v2.3.0', style: style(12, muted))),
+        ]);
 }

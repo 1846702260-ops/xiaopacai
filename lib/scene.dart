@@ -2,10 +2,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 const ink = Color(0xff090e10),
-    lime = Color(0xffd8fc88),
     muted = Color(0xffa2acae),
     panel = Color(0xff161d20),
     rim = Color(0x1cffffff);
+final accent = ValueNotifier<Color>(const Color(0xffd8fc88));
+Color get lime => accent.value;
 const art = 'assets/aurora.png';
 const gap = SizedBox(height: 16);
 TextStyle style(

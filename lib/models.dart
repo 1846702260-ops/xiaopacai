@@ -2,43 +2,58 @@ part of 'main.dart';
 
 const presets = <(String, String, String)>[
   ('Hermes Agent', '', ''),
+  ('OpenAI', 'https://api.openai.com/v1/chat/completions', ''),
+  ('DeepSeek', 'https://api.deepseek.com/chat/completions', ''),
   (
-    'OpenAI · GPT-5 mini',
-    'https://api.openai.com/v1/chat/completions',
-    'gpt-5-mini',
-  ),
-  (
-    'OpenAI · GPT-4.1 mini',
-    'https://api.openai.com/v1/chat/completions',
-    'gpt-4.1-mini',
-  ),
-  (
-    'DeepSeek · V4 Flash',
-    'https://api.deepseek.com/chat/completions',
-    'deepseek-v4-flash',
-  ),
-  (
-    'DeepSeek · V4 Pro',
-    'https://api.deepseek.com/chat/completions',
-    'deepseek-v4-pro',
-  ),
-  (
-    '通义千问 · Plus',
+    '阿里云 · 通义千问',
     'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
-    'qwen-plus',
+    '',
   ),
   (
-    'Google · Gemini 2.5 Flash',
+    'Google · Gemini',
     'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    'gemini-2.5-flash',
+    '',
   ),
-  (
-    'OpenRouter · Claude Sonnet 4.6',
-    'https://openrouter.ai/api/v1/chat/completions',
-    'anthropic/claude-sonnet-4.6',
-  ),
+  ('OpenRouter', 'https://openrouter.ai/api/v1/chat/completions', ''),
+  ('月之暗面 · Kimi', 'https://api.moonshot.cn/v1/chat/completions', ''),
+  ('硅基流动', 'https://api.siliconflow.cn/v1/chat/completions', ''),
+  ('智谱 AI', 'https://open.bigmodel.cn/api/paas/v4/chat/completions', ''),
   ('自定义兼容接口', '', ''),
 ];
+String chatUrl(String input) {
+  gatewayRoot(input);
+  final url = input.trim().replaceFirst(RegExp(r'/+$'), '');
+  if (url.endsWith('/chat/completions')) return url;
+  if (url.endsWith('/models'))
+    return url.substring(0, url.length - 6) + 'chat/completions';
+  return url + (Uri.parse(url).path.isEmpty ? '/v1' : '') + '/chat/completions';
+}
+
+String listUrl(String url, bool agent) => agent
+    ? '$url/v1/models'
+    : url.replaceFirst(RegExp(r'/chat/completions$'), '/models');
+List<String> modelIds(Map response) {
+  final rows = response['data'] ?? response['models'];
+  if (rows is! List) throw const FormatException('没有找到模型列表，可手动填写模型 ID');
+  final ids = <String>{};
+  for (final row in rows) {
+    final id = row is Map ? row['id'] ?? row['name'] : row;
+    if (id is String && id.trim().isNotEmpty)
+      ids.add(id.trim().replaceFirst(RegExp('^models/'), ''));
+  }
+  if (ids.isEmpty) throw const FormatException('未返回模型，请确认账号权限或手动填写');
+  return ids.toList()..sort();
+}
+
+Future<List<String>> discoverModels(String url, String secret) async {
+  final client = Hermes(url, secret);
+  try {
+    return modelIds(await client.request(''));
+  } finally {
+    client.close();
+  }
+}
+
 const effortNames = {
   'auto': '默认',
   'none': '关闭',
@@ -82,7 +97,14 @@ Data optionsFor(Map profile) {
 
 extension Profiles on _StudioState {
   List get profiles => config['profiles'] ?? [];
-  String profileLabel(Map p) => p['name'] ?? p['model'] ?? '离线体验';
+  String profileLabel(Map p) {
+    final title = p['name'] ?? p['model'] ?? '离线体验';
+    final id = p['mode'] == 'hermes' ? p['route'] : p['model'];
+    return id is String && id.isNotEmpty && !title.toString().contains(id)
+        ? '$title · $id'
+        : title;
+  }
+
   Future<void> switchProfile(Map row, {bool remove = false}) async {
     if (busy || saving) {
       notice('请先结束当前操作');
@@ -143,7 +165,7 @@ extension Profiles on _StudioState {
             for (final p in profiles) profileTile(p, c),
             gap,
           ],
-          Text('添加连接', style: style(14, lime, FontWeight.w600)),
+          Text('选择服务商', style: style(14, lime, FontWeight.w600)),
           const SizedBox(height: 6),
           for (final (i, p) in presets.indexed)
             ListTile(
@@ -159,7 +181,7 @@ extension Profiles on _StudioState {
                 editModel(null, i);
               },
             ),
-          Text('预设只包含地址与模型名。需使用自己的密钥，模型可用性以服务商为准。', style: style(12, muted)),
+          Text('填写密钥后从服务商获取模型列表。仅向信任的服务提供密钥。', style: style(12, muted)),
         ],
       ),
     );
@@ -185,18 +207,129 @@ extension Profiles on _StudioState {
     String key = '', report = '', effort = old?['effort'] ?? 'auto';
     bool loading = false, verified = false;
     List<String> routes = [];
+    Timer? debounce;
+    int generation = 0, revision = 0;
+    bool fetching = false;
+    String discovery = '', filter = '';
+    String endpoint() => agent ? gatewayRoot(address) : chatUrl(address);
+    Future<String> credential(String url) async {
+      var secret = key;
+      if (secret.isEmpty && old != null && url == old['url']) {
+        secret =
+            await _StudioState.platform.invokeMethod<String>('profileKey', {
+              'url': url,
+              'id': old['id'],
+              'mode': mode,
+            }) ??
+            '';
+      }
+      if (secret.isEmpty || secret.contains(RegExp(r'\s')))
+        throw const FormatException('请填写有效密钥，更换地址后需重新输入');
+      return secret;
+    }
+
     final type = agent
         ? 'hermes'
         : (old?['custom'] == true || index == presets.length - 1)
         ? 'custom'
         : 'chat';
     sheet(
-      old == null ? '添加模型' : '编辑模型',
+      old == null ? '添加连接' : '编辑连接',
       (ctx) => StatefulBuilder(
         builder: (c, redraw) {
           void reset() {
             report = '';
             verified = false;
+          }
+
+          Future<void> fetch() async {
+            debounce?.cancel();
+            final ticket = ++generation;
+            redraw(() {
+              fetching = true;
+              discovery = '正在获取模型…';
+            });
+            try {
+              final url = endpoint();
+              final secret = await credential(url);
+              if (!c.mounted || ticket != generation) return;
+              final ids = await widget.discovery(listUrl(url, agent), secret);
+              if (!c.mounted || ticket != generation) return;
+              routes = ids;
+              discovery = '已获取 ${ids.length} 个模型 · 选择后可测试对话';
+              if (!agent && model.isNotEmpty && !ids.contains(model)) {
+                discovery = '已获取 ${ids.length} 个模型 · 当前 ID 不在列表中，建议重新选择';
+              }
+              if (!agent && ids.length == 1 && model.isEmpty) {
+                model = ids.first;
+                revision++;
+              }
+            } catch (e) {
+              if (c.mounted && ticket == generation)
+                discovery = '${friendly(e)} · 可手动填写模型 ID';
+            } finally {
+              if (c.mounted && ticket == generation)
+                redraw(() => fetching = false);
+            }
+          }
+
+          void invalidate() {
+            generation++;
+            debounce?.cancel();
+            fetching = false;
+            routes = [];
+            filter = '';
+            discovery = '';
+          }
+
+          void choose() {
+            filter = '';
+            sheet(
+              '选择模型',
+              (dialog) => StatefulBuilder(
+                builder: (dialog, update) {
+                  final matches = routes
+                      .where(
+                        (id) => id.toLowerCase().contains(filter.toLowerCase()),
+                      )
+                      .toList();
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search),
+                          hintText: '搜索模型 ID',
+                        ),
+                        onChanged: (v) => update(() => filter = v.trim()),
+                      ),
+                      SizedBox(
+                        height: MediaQuery.sizeOf(dialog).height * .41,
+                        child: matches.isEmpty
+                            ? const Center(child: Text('没有匹配的模型'))
+                            : ListView.builder(
+                                itemCount: matches.length,
+                                itemBuilder: (_, i) => ListTile(
+                                  title: Text(matches[i]),
+                                  selected: matches[i] == model,
+                                  onTap: () {
+                                    Navigator.pop(dialog);
+                                    if (c.mounted)
+                                      redraw(() {
+                                        model = matches[i];
+                                        revision++;
+                                        effort = 'auto';
+                                        reset();
+                                      });
+                                  },
+                                ),
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            );
           }
 
           Widget field(
@@ -208,9 +341,7 @@ extension Profiles on _StudioState {
           }) => Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: TextFormField(
-              key: ValueKey(
-                label == '网关模型（可选）' ? '$label${routes.indexOf(model)}' : label,
-              ),
+              key: ValueKey(label.contains('模型') ? '$label$revision' : label),
               initialValue: initial,
               enabled: !loading,
               style: style(15),
@@ -235,23 +366,14 @@ extension Profiles on _StudioState {
             });
             Hermes? api;
             try {
-              var url = agent
-                  ? gatewayRoot(address)
-                  : address.replaceFirst(RegExp(r'/+$'), '');
-              gatewayRoot(url);
-              if (!agent && url.endsWith('/v1')) url += '/chat/completions';
+              debounce?.cancel();
+              generation++;
+              fetching = false;
+              if (discovery == '正在获取模型…') discovery = '';
+              final url = endpoint();
               if (!agent && model.isEmpty)
-                throw const FormatException('请填写模型名称');
-              var secret = key;
-              if (secret.isEmpty && old != null && url == old['url'])
-                secret =
-                    await _StudioState.platform.invokeMethod<String>(
-                      'profileKey',
-                      {'url': url, 'id': old['id'], 'mode': mode},
-                    ) ??
-                    '';
-              if (secret.isEmpty || secret.contains(RegExp(r'\s')))
-                throw const FormatException('请填写有效密钥，更换地址后需重新输入');
+                throw const FormatException('请先选择或填写模型 ID');
+              final secret = await credential(url);
               final info = <String, dynamic>{
                 'mode': mode,
                 'model': agent ? 'Hermes Agent' : model,
@@ -269,17 +391,31 @@ extension Profiles on _StudioState {
               if (!ctx.mounted) return;
               if (save) {
                 saving = true;
-                call('save', {...info, 'key': secret});
-                Navigator.pop(ctx);
+                try {
+                  final result = await _StudioState.platform
+                      .invokeMethod<String>('saveProfile', {
+                        ...info,
+                        'key': secret,
+                      });
+                  if (result != 'ok')
+                    throw FormatException(result ?? '未能保存，请重试');
+                  if (!mounted) return;
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  final draft = input.text;
+                  open();
+                  input.text = draft;
+                  await call('load');
+                  notice('已保存 · ${profileLabel(info)}');
+                } finally {
+                  saving = false;
+                }
                 return;
               }
               final clock = Stopwatch()..start();
               api = Hermes(url, secret);
               if (agent) {
                 final cap = await api.probe();
-                routes = (await api.list(
-                  '/v1/models',
-                )).map((row) => row['id'].toString()).toList();
+
                 report = '网关已连接 · ${cap["model"] ?? "Hermes"} · 支持任务查询';
               } else {
                 final res = await api.request(
@@ -318,7 +454,7 @@ extension Profiles on _StudioState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                agent ? 'HERMES  /  AGENT' : 'CHAT COMPLETIONS',
+                agent ? 'HERMES  /  AGENT' : '兼容 Chat Completions',
                 style: style(12, lime, FontWeight.w600),
               ),
               gap,
@@ -328,37 +464,59 @@ extension Profiles on _StudioState {
                 address,
                 (v) {
                   address = v;
-                  routes = [];
+                  invalidate();
                 },
                 hint: agent ? 'https://hermes.example.com' : null,
               ),
               field(
                 agent ? 'API_SERVER_KEY' : 'API Key',
                 '',
-                (v) => key = v,
+                (v) {
+                  key = v;
+                  invalidate();
+                  if (key.isNotEmpty && address.isNotEmpty) {
+                    debounce = Timer(const Duration(milliseconds: 850), () {
+                      if (c.mounted) fetch();
+                    });
+                  }
+                },
                 password: true,
                 hint: old == null ? '保存在 iOS 钥匙串' : '同一地址留空沿用密钥',
               ),
+              Text('填写密钥后自动向上方地址查询模型，不发送聊天记录。', style: style(12, muted)),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: fetching || loading ? null : fetch,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: Text(fetching ? '获取中…' : '获取模型'),
+                  ),
+                  if (routes.isNotEmpty)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: loading ? null : choose,
+                        child: Text('选择模型 · ${routes.length}'),
+                      ),
+                    ),
+                ],
+              ),
+              if (discovery.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    discovery,
+                    style: style(
+                      12,
+                      routes.isEmpty && !fetching ? Colors.orangeAccent : muted,
+                    ),
+                  ),
+                ),
               field(
-                agent ? '网关模型（可选）' : '模型名称',
+                agent ? '网关模型（可选）' : '模型 ID',
                 model,
                 (v) => model = v,
-                hint: agent ? '留空使用网关默认模型' : null,
+                hint: agent ? '留空使用网关默认模型' : '从列表选择或手动输入',
               ),
-              if (routes.isNotEmpty)
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final route in routes)
-                      ActionChip(
-                        label: Text(route),
-                        onPressed: () => redraw(() {
-                          model = route;
-                          reset();
-                        }),
-                      ),
-                  ],
-                ),
               Text('思考强度', style: style(15, Colors.white, FontWeight.w600)),
               Wrap(
                 spacing: 7,
@@ -435,6 +593,9 @@ extension Profiles on _StudioState {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      generation++;
+      debounce?.cancel();
+    });
   }
 }

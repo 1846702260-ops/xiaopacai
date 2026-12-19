@@ -83,15 +83,113 @@ extension Preferences on _StudioState {
                   models();
                 },
               ),
+              group('外观主题', [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final (i, title) in ['极光', '纯黑', '紫暮', '深海'].indexed)
+                      ChoiceChip(
+                        label: Text(title),
+                        showCheckmark: false,
+                        selected: backdrop == i,
+                        onSelected: (_) => set(() => backdrop = i),
+                      ),
+                  ],
+                ),
+                gap,
+                Text('强调色', style: style(14, muted)),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final v in [
+                      0xffd8fc88,
+                      0xff87e8df,
+                      0xff95caff,
+                      0xffccacff,
+                      0xffffb4cb,
+                      0xffffc58c,
+                      0xffeeeeee,
+                    ])
+                      IconButton(
+                        tooltip: '主题色 ${v.toRadixString(16).substring(2)}',
+                        onPressed: () => set(() => accent.value = Color(v)),
+                        icon: CircleAvatar(
+                          radius: 15,
+                          backgroundColor: Color(v),
+                          child: lime == Color(v)
+                              ? const Icon(Icons.check, size: 18, color: ink)
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+                Slider(
+                  value: HSVColor.fromColor(lime).hue,
+                  max: 360,
+                  onChanged: (v) => set(
+                    () => accent.value = HSVColor.fromAHSV(
+                      1,
+                      v,
+                      .40,
+                      1,
+                    ).toColor(),
+                  ),
+                ),
+                if (backdrop != 1)
+                  Row(
+                    children: [
+                      const Text('背景浓度'),
+                      Expanded(
+                        child: Slider(
+                          value: haze,
+                          onChanged: (v) => set(() => haze = v),
+                        ),
+                      ),
+                    ],
+                  ),
+              ]),
               group('宠物与聊天', [
                 Row(
                   children: [
-                    pet(68),
+                    pet(petSize),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        '互动 $plays 次\n轻点、拖动或长按小趴菜',
+                        '互动 $plays 次\n轻点、拖动或长按$petName',
                         style: style(13, muted),
+                      ),
+                    ),
+                  ],
+                ),
+                field(
+                  '宠物名字',
+                  petName,
+                  (v) =>
+                      set(() => petName = v.trim().isEmpty ? '小趴菜' : v.trim()),
+                ),
+                gap,
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final (i, title) in ['芽芽', '月兔', '橘猫'].indexed)
+                      ChoiceChip(
+                        label: Text(title),
+                        selected: skin == i,
+                        showCheckmark: false,
+                        onSelected: (_) => set(() => skin = i),
+                      ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Text('大小  ${petSize.round()}'),
+                    Expanded(
+                      child: Slider(
+                        value: petSize,
+                        min: 44,
+                        max: 96,
+                        divisions: 26,
+                        onChanged: (v) => set(() => petSize = v),
                       ),
                     ),
                   ],
@@ -175,7 +273,7 @@ extension Preferences on _StudioState {
                 ),
               ]),
               Center(
-                child: Text('小趴菜  v2.2.0  ·  Flutter', style: style(12, muted)),
+                child: Text('小趴菜  v2.3.0  ·  Flutter', style: style(12, muted)),
               ),
             ],
           );
@@ -187,6 +285,7 @@ extension Preferences on _StudioState {
 
   Widget pet(double size) => Sprout(
     size: size,
+    skin: skin,
     motion: motion,
     haptics: haptics,
     listening: recording,
@@ -206,11 +305,11 @@ extension Preferences on _StudioState {
         return;
       }
       sheet(
-        '和小趴菜玩',
+        '和${petName}玩',
         (ctx) => Column(
           children: [
             ListTile(
-              leading: const Icon(Icons.favorite_outline, color: lime),
+              leading: Icon(Icons.favorite_outline, color: lime),
               title: const Text('摸摸头'),
               subtitle: Text('已互动 $plays 次'),
               onTap: () {
@@ -219,6 +318,14 @@ extension Preferences on _StudioState {
                 Navigator.pop(ctx);
                 notice('好开心！');
                 refresh();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('更换形象与主题'),
+              onTap: () {
+                Navigator.pop(ctx);
+                settings();
               },
             ),
             ListTile(

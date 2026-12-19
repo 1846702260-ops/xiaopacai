@@ -24,7 +24,7 @@ String friendly(Object e) {
   if (e is TimeoutException) return '网关响应超时，请检查服务或稍后刷新';
   if (e is FormatException) return e.message;
   if (e is HttpException) return e.message;
-  return '网关没有返回有效的 Hermes 数据';
+  return '服务没有返回有效数据';
 }
 
 class Hermes {
@@ -65,12 +65,14 @@ class Hermes {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = response.statusCode;
       final message = switch (code) {
+        400 || 422 => '请求参数不受支持，请检查模型 ID 或使用默认思考强度',
+        402 => '账号余额不足',
         401 || 403 => '密钥无效或当前账号没有权限',
-        404 => '未找到接口或任务，请检查网关版本和地址',
+        404 => '未找到接口或资源，请核对服务地址和模型 ID',
         409 => '会话正被占用，或任务状态已改变',
-        429 => '网关繁忙，请稍后重试',
+        429 => '已达限流或配额，请稍后重试',
         >= 300 && < 400 => '拒绝转发密钥，请直接填写最终地址',
-        _ => '请求失败，请检查 Hermes 服务日志',
+        _ => '服务请求失败，请检查服务状态',
       };
       throw HttpException('$code · $message');
     }
@@ -84,8 +86,15 @@ class Hermes {
         .join()
         .timeout(const Duration(seconds: 30));
     if (raw.trim().isEmpty) return {};
-    final obj = jsonDecode(raw);
-    if (obj is! Packet) throw const HttpException('响应不是 Hermes JSON');
+    dynamic obj;
+    try {
+      obj = jsonDecode(raw);
+    } on FormatException {
+      throw const HttpException('未返回有效 JSON，请核对 API 地址');
+    }
+    if (obj is Map && obj['error'] != null)
+      throw const HttpException('服务返回错误，请核对模型、权限和参数');
+    if (obj is! Packet) throw const HttpException('服务未返回 JSON 对象');
     return obj;
   }
 

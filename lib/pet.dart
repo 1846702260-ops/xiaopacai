@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 /// Each moving part has its own pivot, including the headset and both leaves.
 class Sprout extends StatefulWidget {
   final double size;
+  final int skin;
   final bool motion, haptics, listening, speaking, thinking;
   final VoidCallback onPlay, onHold;
   const Sprout({
     super.key,
     required this.size,
+    this.skin = 0,
     required this.motion,
     required this.haptics,
     required this.onPlay,
@@ -106,7 +108,8 @@ class BuddyPaint extends CustomPainter {
   void paint(Canvas c, Size s) {
     const pi = math.pi;
     final t = time.value * 2 * pi, j = jump.value;
-    final hop = math.sin(pi * j) * math.sin(pi * j) * 18;
+    final hop = math.sin(pi * j) * math.sin(pi * j) * 32;
+    final squash = math.sin(j * 5 * pi) * (1 - j) * .16;
     final f = math.sin(t * 4);
     c.scale(s.width / 240);
     c.translate(120, 133);
@@ -150,14 +153,62 @@ class BuddyPaint extends CustomPainter {
           colors: [Color(0x88dfff55), Color(0x00caff49)],
         ).createShader(glow),
     );
-    c.translate(gaze.dx.clamp(-1, 1) * 8, -hop + f * 5);
+    if (j < 1) {
+      for (int i = 0; i < 10; i++) {
+        final a = i * pi * .2, r = 72 + 64 * Curves.easeOut.transform(j);
+        c.drawCircle(
+          Offset(math.cos(a) * r, math.sin(a) * r - hop),
+          5 * (1 - j),
+          solid(i.isEven ? 0xffffef99 : 0xffffb1cb),
+        );
+      }
+    }
+    c.translate(
+      gaze.dx.clamp(-1, 1) * 18,
+      -hop + f * 6 + gaze.dy.clamp(-1, 1) * 13,
+    );
+    c.scale(1 + squash, 1 - squash);
+
     c.rotate(
       .04 * math.sin(2 * t) +
           .16 * math.sin(j * 4 * pi) * (1 - j) +
           (mode.listening ? .13 : 0) +
           gaze.dx.clamp(-1, 1) * .12,
     );
-    const leaf = [0xffffffaf, 0xffc4ee36, 0xff72a017, 0xffedff7c];
+    final leaf = [
+      [0xffffffaf, 0xffc4ee36, 0xff72a017, 0xffedff7c],
+      [0xffffffff, 0xffe1dcff, 0xffb6a0e8, 0xffffecff],
+      [0xfffff5c4, 0xffffbe68, 0xffd17730, 0xffffdb8f],
+    ][mode.skin];
+    if (mode.skin != 0) {
+      for (final side in [-1.0, 1.0]) {
+        c.save();
+        c.scale(side, 1);
+        c.translate(44, -55);
+        c.rotate(.18 + f * .12 + squash);
+        if (mode.skin == 1) {
+          final ear = oval(0, -29, 41, 91);
+          c.drawOval(ear, radial(ear, leaf));
+          c.drawOval(oval(0, -30, 19, 65), solid(0xffffa6ce));
+        } else {
+          final ear = Path()
+            ..moveTo(-24, -8)
+            ..quadraticBezierTo(25, -72, 31, -43)
+            ..lineTo(36, 40)
+            ..close();
+          c.drawPath(ear, radial(oval(8, -10, 60, 92), leaf));
+          c.drawPath(
+            Path()
+              ..moveTo(-10, -5)
+              ..lineTo(23, -39)
+              ..lineTo(23, 10)
+              ..close(),
+            solid(0xffff9793),
+          );
+        }
+        c.restore();
+      }
+    }
     for (final a in [-1.0, 1.0]) {
       final foot = oval(a * 37, 72 + a * math.sin(8 * t) * 3, 34, 30);
       c.drawOval(foot, radial(foot, leaf));
@@ -165,18 +216,17 @@ class BuddyPaint extends CustomPainter {
     final band = Path()
       ..moveTo(-92, 0)
       ..cubicTo(-92, -124, 92, -124, 92, 0);
-    line(band, gold(oval(0, -43, 180, 100)), 15);
-    line(band, solid(0xff29291e), 8);
+    if (mode.skin == 0) line(band, gold(oval(0, -43, 180, 100)), 15);
+    if (mode.skin == 0) line(band, solid(0xff29291e), 8);
     final body = oval(0, 3, 172, 156);
     c.drawOval(
       body,
-      radial(body, [
-        0xfff6ff9c,
-        0xffd8f546,
-        0xffbedb32,
-        0xff95b322,
-        0xfff2ff73,
-      ]),
+      radial(
+        body,
+        mode.skin != 0
+            ? leaf
+            : [0xfff6ff9c, 0xffd8f546, 0xffbedb32, 0xff95b322, 0xfff2ff73],
+      ),
     );
     c.drawOval(
       body,
@@ -185,37 +235,45 @@ class BuddyPaint extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4,
     );
-    c.save();
-    c.translate(0, -73);
-    c.rotate(.12 * math.sin(t * 5) + .27 * math.sin(j * 6 * pi) * (1 - j));
-    line(
-      Path()
-        ..moveTo(0, 0)
-        ..quadraticBezierTo(0, -18, -6, -23),
-      solid(0xff9ac923),
-      5,
-    );
-    for (final a in [-1.0, 1.0]) {
+    if (mode.skin == 2) {
+      for (final a in [-1.0, 0.0, 1.0])
+        c.drawOval(oval(a * 21, -57, 11, 30 - a.abs() * 9), solid(0xffc87939));
+      for (final a in [-1.0, 1.0])
+        c.drawOval(oval(a * 9, 9, 27, 24), solid(0xffffefce));
+    }
+    if (mode.skin == 0) {
       c.save();
-      c.translate(0, -15);
-      c.scale(a, 1);
-      c.rotate((a < 0 ? .28 : -.07) + math.cos(t * 4) * .12);
-      final l = Path()
-        ..moveTo(0, 0)
-        ..quadraticBezierTo(5, -32, 45, -25)
-        ..quadraticBezierTo(41, 2, 0, 0);
-      c.drawPath(l, radial(oval(23, -13, 47, 30), leaf));
-      line(l, solid(0xb8f8ffb8), 1);
+      c.translate(0, -73);
+      c.rotate(.12 * math.sin(t * 5) + .27 * math.sin(j * 6 * pi) * (1 - j));
       line(
         Path()
           ..moveTo(0, 0)
-          ..quadraticBezierTo(13, -13, 31, -19),
-        solid(0x80ffffcd),
-        1.4,
+          ..quadraticBezierTo(0, -18, -6, -23),
+        solid(0xff9ac923),
+        5,
       );
+      for (final a in [-1.0, 1.0]) {
+        c.save();
+        c.translate(0, -15);
+        c.scale(a, 1);
+        c.rotate((a < 0 ? .28 : -.07) + math.cos(t * 4) * .12);
+        final l = Path()
+          ..moveTo(0, 0)
+          ..quadraticBezierTo(5, -32, 45, -25)
+          ..quadraticBezierTo(41, 2, 0, 0);
+        c.drawPath(l, radial(oval(23, -13, 47, 30), leaf));
+        line(l, solid(0xb8f8ffb8), 1);
+        line(
+          Path()
+            ..moveTo(0, 0)
+            ..quadraticBezierTo(13, -13, 31, -19),
+          solid(0x80ffffcd),
+          1.4,
+        );
+        c.restore();
+      }
       c.restore();
     }
-    c.restore();
     final blink = math.pow(math.cos(2 * t + 1), 160).toDouble();
     final dx =
         5 * gaze.dx.clamp(-1, 1) +

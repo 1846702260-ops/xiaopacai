@@ -4,9 +4,11 @@
 #import <PhotosUI/PhotosUI.h>
 #import <Security/Security.h>
 #import <Speech/Speech.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 @interface AppDelegate () <NSURLSessionDataDelegate,
                            AVSpeechSynthesizerDelegate,
-                           PHPickerViewControllerDelegate>
+                           PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
+- (OSStatus)save:(NSDictionary *)entry;
 @end
 @implementation AppDelegate {
   FlutterMethodChannel *channel;
@@ -31,6 +33,21 @@
   __weak AppDelegate *weakSelf = self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        if ([call.method isEqual:@"saveProfile"]) {
+          NSMutableDictionary *row = [call.arguments mutableCopy];
+          row[@"action"] = @"save";
+          OSStatus status = [weakSelf save:row];
+          if (status == errSecSuccess) {
+            result(@"ok");
+          } else if (status == errSecMissingEntitlement) {
+            result(@"签名未授予钥匙串权限，请检查签名团队与应用标识后重新签名");
+          } else if (status == errSecInteractionNotAllowed) {
+            result(@"请解锁设备后重新保存");
+          } else {
+            result([NSString stringWithFormat:@"钥匙串写入失败 (%d)，请检查签名或移除不用的连接", (int)status]);
+          }
+          return;
+        }
         if ([call.method isEqual:@"share"]) {
           UIActivityViewController *vc = [[UIActivityViewController alloc]
               initWithActivityItems:@[ call.arguments ]
@@ -77,6 +94,21 @@
   return [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,
                                               NSUserDomainMask, YES)
               .firstObject stringByAppendingPathComponent:@"pacai-v2.json"];
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+  NSURL *url = urls.firstObject;
+  if (!url) return;
+  NSNumber *size;
+  if (![url getResourceValue:&size forKey:NSURLFileSizeKey error:nil] || size.unsignedLongLongValue > 65536) {
+    [self emit:@"notice" value:@"请选择不超过 64 KB 的文本文件"];
+    return;
+  }
+  NSString *text = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:nil];
+  if (!text.length) {
+    [self emit:@"notice" value:@"未读到文字，请选择 UTF-8 文件"];
+    return;
+  }
+  [self emit:@"file" value:[NSString stringWithFormat:@"%@\n%@", url.lastPathComponent, text]];
 }
 - (void)picker:(PHPickerViewController *)picker
     didFinishPicking:(NSArray<PHPickerResult *> *)results {
@@ -162,7 +194,7 @@
   active[@"profiles"] = rows;
   [self emit:@"config" value:active];
 }
-- (void)save:(NSDictionary *)entry {
+- (OSStatus)save:(NSDictionary *)entry {
   NSMutableArray *rows = self.profiles.mutableCopy;
   NSString *pid = entry[@"id"] ?: NSUUID.UUID.UUIDString;
   NSDictionary *selected = nil;
@@ -174,8 +206,7 @@
   }
   if ([entry[@"action"] isEqual:@"activate"]) {
     if (!selected) {
-      [self emit:@"saved" value:@NO];
-      return;
+      return errSecItemNotFound;
     }
     [rows insertObject:selected atIndex:0];
   } else if (![entry[@"action"] isEqual:@"remove"]) {
@@ -200,7 +231,7 @@
     [a addEntriesFromDictionary:v];
     status = SecItemAdd((__bridge CFDictionaryRef)a, NULL);
   }
-  [self emit:@"saved" value:@(status == 0)];
+  return status;
 }
 - (void)chat:(NSDictionary *)p {
   NSDictionary *c = self.credentials;
@@ -293,14 +324,20 @@
   if (!err && code == 200 && [answer isKindOfClass:NSString.class] &&
       [answer length])
     [self emit:@"answer" value:answer];
-  else
-    [self
-         emit:@"error"
-        value:err.localizedDescription
-                  ?: [NSString stringWithFormat:
-                                   @"接口返回 "
-                                   @"%ld，请检查连接、额度或关闭流式输出重试。",
-                                   (long)code]];
+  else {
+    NSString *detail;
+    switch (code) {
+      case 400: case 422: detail = @"请检查模型 ID、图片支持或将思考强度设为默认"; break;
+      case 401: detail = @"密钥无效或已过期，请重新填写"; break;
+      case 402: detail = @"账号余额不足，请检查服务商账单"; break;
+      case 403: detail = @"当前密钥没有访问此模型的权限"; break;
+      case 404: detail = @"未找到模型或接口，请重新获取模型并核对地址"; break;
+      case 429: detail = @"已达限流或配额，请稍后重试"; break;
+      case 200: detail = @"未收到文字，请确认选择了聊天模型或关闭流式输出"; break;
+      default: detail = @"服务暂时不可用，请稍后重试";
+    }
+    [self emit:@"error" value:err.localizedDescription ?: [NSString stringWithFormat:@"%ld · %@", (long)code, detail]];
+  }
   task = nil;
   buffer = nil;
   accumulated = nil;
@@ -397,6 +434,12 @@
 
 - (void)handle:(NSDictionary *)p {
   NSString *action = p[@"action"];
+  if ([action isEqual:@"file"]) {
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypePlainText, UTTypeJSON, UTTypeCommaSeparatedText, [UTType typeWithFilenameExtension:@"md"] ?: UTTypeText] asCopy:YES];
+    picker.delegate = self;
+    [self.window.rootViewController presentViewController:picker animated:YES completion:nil];
+    return;
+  }
   if ([action isEqual:@"photo"]) {
     PHPickerConfiguration *config = [PHPickerConfiguration new];
     config.filter = PHPickerFilter.imagesFilter;
@@ -430,7 +473,7 @@
     [self sendConfig];
   } else if ([a isEqual:@"save"] || [a isEqual:@"remove"] ||
              [a isEqual:@"activate"])
-    [self save:p];
+    [self emit:@"saved" value:@([self save:p] == errSecSuccess)];
   else if ([a isEqual:@"clear"]) {
     OSStatus status = SecItemDelete((__bridge CFDictionaryRef)self.keyQuery);
     if (status == errSecSuccess || status == errSecItemNotFound)

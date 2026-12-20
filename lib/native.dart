@@ -4,7 +4,7 @@ const fullEdition = bool.fromEnvironment('PACAI_FULL');
 const nativeRooms = ['chat', 'feed', 'ideas', 'goals', 'library'];
 const _catalog = <String, List<(String, IconData, String)>>{
   '智能体': [
-    ('chat', Icons.forum_outlined, '原生主聊天'),
+    ('chat', Icons.forum_outlined, '智能对话'),
     ('classic', Icons.view_sidebar_outlined, '经典会话与工作区'),
     ('soul', Icons.favorite_border_rounded, '性格与身份'),
     ('avatar', Icons.face_retouching_natural, '形象工作室'),
@@ -16,9 +16,11 @@ const _catalog = <String, List<(String, IconData, String)>>{
     ('ideas', Icons.lightbulb_outline, '灵感与建议'),
     ('goals', Icons.flag_outlined, '智能目标'),
     ('routines', Icons.schedule_rounded, '定时任务'),
-    ('library', Icons.widgets_outlined, '原生资源库'),
+    ('library', Icons.widgets_outlined, '智能文件'),
   ],
   '模型与用量': [
+    ('setup', Icons.tips_and_updates_outlined, '连接向导'),
+    ('chatModel', Icons.chat_outlined, '智能对话模型'),
     ('providers', Icons.layers_outlined, '模型服务商'),
     ('models', Icons.tune, '模型分配'),
     ('media', Icons.movie_filter_outlined, '图像与视频模型'),
@@ -41,8 +43,8 @@ const _catalog = <String, List<(String, IconData, String)>>{
     ('storage', Icons.storage, '存储管理'),
     ('backup', Icons.restore_rounded, '备份与恢复'),
   ],
-  '原生设置': [
-    ('settings', Icons.settings_outlined, '全部原生设置'),
+  '系统设置': [
+    ('settings', Icons.settings_outlined, '全部系统设置'),
     ('appearance', Icons.palette_outlined, '外观与显示'),
     ('permissions', Icons.shield_outlined, '工具权限'),
     ('background', Icons.notifications_none, '后台与通知'),
@@ -52,7 +54,98 @@ const _catalog = <String, List<(String, IconData, String)>>{
   ],
 };
 
+final shellObserver = ShellObserver();
+
+class ShellObserver extends NavigatorObserver {
+  VoidCallback? change;
+  bool modal = false;
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    modal = !topRoute.isFirst;
+    change?.call();
+  }
+}
+
 extension LocalMuse on _StudioState {
+  Future<void> shellEvent(String event) async {
+    try {
+      await _StudioState.platform.invokeMethod<void>('shellEvent', {
+        'event': event,
+      });
+    } on MissingPluginException {
+      /* Standalone edition owns its own dock. */
+    }
+  }
+
+  void syncCover() {
+    if (!integrated) return;
+    final covered = voice || shellObserver.modal || !menu.isDismissed;
+    if (covered == sentCover) return;
+    sentCover = covered;
+    shellEvent(covered ? 'cover' : 'reveal');
+  }
+
+  void syncPocket() {
+    if (!integrated) return;
+    sentBusy = busy;
+    final state = jsonEncode({
+      'name': petName,
+      'skin': skin,
+      'size': petSize,
+      'pet': showPet,
+      'accent': lime.toARGB32(),
+      'busy': busy,
+      'titles': [for (final row in history) pocketTitle(row)],
+    });
+    if (state == sentState) return;
+    sentState = state;
+    shellEvent('state:$state');
+  }
+
+  String pocketTitle(dynamic row) {
+    final entries = row['items'] as List;
+    final value =
+        (row['title'] ??
+                (entries.isEmpty ? '' : entries.first['content']) ??
+                '')
+            .toString()
+            .trim();
+    return value.isEmpty ? '图片对话' : value.characters.take(44).toString();
+  }
+
+  void handleRoom(dynamic data) {
+    final index = nativeRooms.indexOf(data['room']);
+    if (index < 0) return;
+    if (!integrated) {
+      integrated = true;
+      syncPocket();
+      syncCover();
+    }
+    agentModel = data['model'] ?? '';
+    nativeActive = data['visible'] != true;
+    if (nativeActive) {
+      composerFocus.unfocus();
+      if (recording) stopMic();
+      if (speaking >= 0) stopSound();
+      return;
+    }
+    final command = data['command'] as String? ?? '';
+    if (section != index || command == 'top') jump(index, fromHost: true);
+    if (command == 'settings') settings();
+    if (command == 'spaces') manageSpaces();
+    if (command.startsWith('history:')) {
+      final n = int.tryParse(command.substring(8));
+      if (n != null && n >= 0 && n < history.length) {
+        if (busy) {
+          notice('当前对话仍在回复中');
+        } else {
+          open(history[n]);
+        }
+      }
+    }
+    if (section == 0 && !upwards && busy) bottom();
+  }
+
   Future<void> launchNative(String route) async {
     if (!fullEdition || nativeActive) return;
     FocusScope.of(context).unfocus();
@@ -67,7 +160,7 @@ extension LocalMuse on _StudioState {
       nativeActive = false;
       if (mounted) {
         refresh();
-        notice('无法打开原生功能，请确认安装的是完整版');
+        notice('打开失败，请稍后重试');
       }
     }
   }
@@ -102,7 +195,7 @@ extension LocalMuse on _StudioState {
   void nativeHub() {
     var filter = '';
     sheet(
-      '本机工作台',
+      '全部工具',
       (ctx) => StatefulBuilder(
         builder: (ctx, update) {
           final results = {
@@ -118,10 +211,7 @@ extension LocalMuse on _StudioState {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '使用内置 nanoMuse。原生会话和模型独立保存，返回后保留小趴菜草稿。',
-                style: style(13, muted),
-              ),
+              Text('搜索聊天、创作、设备和文件工具。', style: style(13, muted)),
               gap,
               TextField(
                 onChanged: (s) => update(() => filter = s.trim().toLowerCase()),

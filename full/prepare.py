@@ -25,13 +25,8 @@ def change(path, before, after, times=1):
 # SwiftUI remains the owner of app lifecycle, share extension, notifications and native tasks.
 change('MinisApp.swift','NanoMuseRoot() // nanoMuse:', 'PacaiHost() // nanoMuse:')
 change('NanoMuse/NanoMuseShell.swift','private struct NanoMuseClassicCover:', 'struct NanoMuseClassicCover:')
-change('NanoMuse/NanoMuseShell.swift','    @State private var tab: NanoMuseTab = .chat',
-       '''    @Environment(\\.pacaiRoom) private var pacaiRoom
-    @State private var pacaiRouted = false
-    @State private var tab: NanoMuseTab = .chat''')
-change('NanoMuse/NanoMuseShell.swift','            if main.chatId == nil { main.resolve() }',
-       '''            if !pacaiRouted { tab = pacaiRoom; pacaiRouted = true }
-            if main.chatId == nil { main.resolve() }''')
+from fuse import integrate
+integrate(ios, change)
 # The imported draft stays in memory until the user chooses a target composer.
 change('NanoMuse/NanoMuseChatCards.swift','struct NanoMuseChatCardsHost: View {',
        '''struct NanoMuseChatCardsHost: View {
@@ -119,10 +114,16 @@ bridge = bridge.replace('- (OSStatus)save:(NSDictionary *)entry;','''@property(n
 - (void)disconnect;
 - (OSStatus)save:(NSDictionary *)entry;''')
 bridge = bridge[:bridge.index('- (BOOL)application:')]+'''- (void)connect:(FlutterViewController *)vc {
-  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(entered:) name:@"PacaiEnter" object:nil];
-  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(returned:) name:@"PacaiReturn" object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(room:) name:@"PacaiRoom" object:nil];
+
   '''+bridge[bridge.index('channel = [FlutterMethodChannel'):]
-bridge = bridge.replace('if ([call.method isEqual:@"recents"]) {','''if ([call.method isEqual:@"openNative"]) {
+bridge = bridge.replace('if ([call.method isEqual:@"recents"]) {','''if ([call.method isEqual:@"shellEvent"]) {
+          NSString *event = call.arguments[@"event"];
+          if ([event isKindOfClass:NSString.class] && weakSelf.openNative) weakSelf.openNative(event);
+          result(nil);
+          return;
+        }
+        if ([call.method isEqual:@"openNative"]) {
           if (![call.arguments isKindOfClass:NSString.class] || !weakSelf.openNative) {
             result([FlutterError errorWithCode:@"route" message:@"入口不可用" details:nil]);
             return;
@@ -142,11 +143,8 @@ bridge = bridge.replace('return [super application:app didFinishLaunchingWithOpt
   [speaker stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
   self.openNative = nil;
 }
-- (void)entered:(NSNotification *)note {
-  [channel invokeMethod:@"nativeOpened" arguments:nil];
-}
-- (void)returned:(NSNotification *)note {
-  [channel invokeMethod:@"nativeClosed" arguments:nil];
+- (void)room:(NSNotification *)note {
+  [channel invokeMethod:@"room" arguments:note.object];
 ''').replace('.window.rootViewController','.controller')
 assert 'GeneratedPluginRegistrant' not in bridge and 'UIApplication *)app' not in bridge
 (native/'PacaiBridge.m').write_text(bridge+'\n'+(overlay/'Bridge.m').read_text())

@@ -84,11 +84,18 @@ extension Preferences on _StudioState {
                 },
               ),
               if (fullEdition) ...[
-                rowCard(Icons.tune, '原生设置', '模型、权限、网络与备份', () {
+                rowCard(Icons.tune, '账户与高级设置', '模型、权限、网络与备份', () {
                   Navigator.pop(ctx);
                   launchNative('settings');
                 }),
                 nativeLinks([
+                  'cloud',
+                  'memory',
+                  'skills',
+                  'network',
+                  'privacy',
+                  'logs',
+                  'background',
                   'avatar',
                   'soul',
                   'permissions',
@@ -287,7 +294,7 @@ extension Preferences on _StudioState {
                 ),
               ]),
               Center(
-                child: Text('小趴菜  v3.1.0  ·  Flutter', style: style(12, muted)),
+                child: Text('小趴菜  v4.0.0  ·  Flutter', style: style(12, muted)),
               ),
             ],
           );

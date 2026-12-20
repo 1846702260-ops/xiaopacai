@@ -172,6 +172,30 @@ extension Profiles on _StudioState {
       (c) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (fullEdition)
+            ListTile(
+              leading: Icon(Icons.auto_awesome_outlined, color: lime),
+              title: const Text('智能对话'),
+              subtitle: Text(agentModel.isEmpty ? '配置智能对话模型' : agentModel),
+              trailing: IconButton(
+                tooltip: '选择智能对话模型',
+                icon: const Icon(Icons.tune),
+                onPressed: () {
+                  Navigator.pop(c);
+                  launchNative('chatModel');
+                },
+              ),
+              onTap: () {
+                Navigator.pop(c);
+                launchNative(
+                  agentModel.isEmpty
+                      ? 'models'
+                      : input.text.trim().isEmpty
+                      ? 'chat'
+                      : 'draft:${input.text}',
+                );
+              },
+            ),
           Text(
             profiles.isEmpty
                 ? (photos.isEmpty
@@ -211,7 +235,14 @@ extension Profiles on _StudioState {
             gap,
           ],
           if (fullEdition)
-            nativeLinks(['providers', 'models', 'media', 'usage'], modal: c),
+            nativeLinks([
+              'providers',
+              'chatModel',
+              'models',
+              'media',
+              'usage',
+              'setup',
+            ], modal: c),
           Text('选择服务商', style: style(14, lime, FontWeight.w600)),
           const SizedBox(height: 6),
           ListTile(

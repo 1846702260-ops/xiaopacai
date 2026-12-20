@@ -32,6 +32,7 @@ class Pocket extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<Color>(
     valueListenable: accent,
     builder: (context, color, _) => MaterialApp(
+      navigatorObservers: [shellObserver],
       debugShowCheckedModeBanner: false,
       title: '小趴菜',
       locale: const Locale.fromSubtags(
@@ -126,10 +127,23 @@ class _StudioState extends State<Studio>
     vsync: this,
     duration: const Duration(milliseconds: 285),
   );
+  bool integrated = false;
+  String agentModel = '', sentState = '';
+  bool? sentCover, sentBusy;
   void openMenu() {
+    if (integrated) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      shellEvent('drawer');
+      return;
+    }
+    manageSpaces();
+  }
+
+  void manageSpaces() {
     FocusManager.instance.primaryFocus?.unfocus();
     query = '';
     menu.animateTo(1, curve: Curves.easeOutCubic);
+    refresh();
   }
 
   void closeMenu() {
@@ -149,6 +163,16 @@ class _StudioState extends State<Studio>
     }
 
     // Rebuild the drawer on data changes, never for each drag sample.
+    if (integrated && menu.isDismissed) {
+      return GestureDetector(
+        onHorizontalDragEnd: voice
+            ? null
+            : (event) {
+                if ((event.primaryVelocity ?? 0) > 330) openMenu();
+              },
+        child: page,
+      );
+    }
     Widget? drawerLayer;
     return AnimatedBuilder(
       animation: menu,
@@ -275,6 +299,12 @@ class _StudioState extends State<Studio>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     platform.setMethodCallHandler(receive);
+    shellObserver.change = syncCover;
+    menu.addStatusListener((s) {
+      syncCover();
+      if (integrated && s == AnimationStatus.dismissed) refresh();
+    });
+    if (fullEdition) shellEvent('ready');
     call('load');
     call('restore');
     composerFocus.addListener(() {
@@ -317,6 +347,7 @@ class _StudioState extends State<Studio>
     token++;
     releaseAgent();
     WidgetsBinding.instance.removeObserver(this);
+    shellObserver.change = null;
     platform.setMethodCallHandler(null);
     draftTimer?.cancel();
     streamTimer?.cancel();
@@ -382,6 +413,9 @@ class _StudioState extends State<Studio>
         final reduced = v['lowPower'] == true || v['thermal'] >= 1;
         if (conserve == reduced) return;
         conserve = reduced;
+      case 'room':
+        if (!fullEdition) return;
+        handleRoom(v);
       case 'nativeOpened':
         nativeActive = true;
       case 'nativeClosed':
@@ -414,6 +448,7 @@ class _StudioState extends State<Studio>
         accent.value = Color(data['accent'] ?? 0xffd8fc88);
         plays = data['plays'] ?? 0;
         stream = data['stream'] ?? true;
+        syncPocket();
       case 'saved':
         saving = false;
         if (v == true) {
@@ -464,6 +499,7 @@ class _StudioState extends State<Studio>
   }
 
   void persist() {
+    syncPocket();
     call('persist', {
       'json': jsonEncode({
         'history': history,
@@ -578,6 +614,7 @@ class _StudioState extends State<Studio>
       return;
     }
     cancel();
+    if (integrated && section != 0) shellEvent('local:chat');
     section = 0;
     replyQuote = '';
     upwards = false;
@@ -1147,10 +1184,10 @@ class _StudioState extends State<Studio>
                                 ),
                               const Divider(height: 24),
                               if (fullEdition) ...[
-                                entry(Icons.apps_rounded, '本机工作台', nativeHub),
+                                entry(Icons.apps_rounded, '全部工具', nativeHub),
                                 entry(
                                   Icons.forum_outlined,
-                                  '原生主聊天',
+                                  '智能对话',
                                   () => launchNative('chat'),
                                 ),
                               ],
@@ -1539,6 +1576,13 @@ class _StudioState extends State<Studio>
 
   @override
   Widget build(BuildContext context) {
+    if (integrated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        syncCover();
+        if (sentBusy != busy) syncPocket();
+      });
+    }
     final keys = MediaQuery.viewInsetsOf(context).bottom > 0;
     return TickerMode(
       enabled: foreground && !nativeActive,
@@ -1725,7 +1769,9 @@ class _StudioState extends State<Studio>
                                   ignoring: keys,
                                   child: Opacity(
                                     opacity: (footer / 56).clamp(0, 1),
-                                    child: dock(),
+                                    child: integrated
+                                        ? const SizedBox.shrink()
+                                        : dock(),
                                   ),
                                 ),
                               ),

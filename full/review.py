@@ -9,7 +9,12 @@ native=ios/'NanoMuse'
 dart=Path('lib/native.dart').read_text()
 pages=set(re.findall(r"\('([a-zA-Z]+)', Icons\.",dart))
 host=(native/'PacaiHost.swift').read_text()
-targets=set()
+shell=(native/'NanoMuseShell.swift').read_text()
+targets=set(re.findall(r'case \.([a-zA-Z]+):',shell.split('private var roomLayer: some View {')[1].split('private var chrome:')[0]))
+assert shell.count('PocketController(open: flow.receive)')==1
+assert shell.count('NanoMuseBottomBar(selected:')==1
+assert host.count('NanoMuseRoot()')==1 and 'PacaiReturn' not in host
+assert 'PacaiPick' in shell and 'flow.select(target' in shell
 for line in host.splitlines():
     if line.strip().startswith('case "'):
         targets.update(re.findall(r'"([a-zA-Z]+)"',line.split(':')[0]))
@@ -29,7 +34,7 @@ assert 'vm.inputText +=' in (native/'NanoMuseChatCards.swift').read_text()
 print('Scoped storage, callback logging, URL schemes, Flutter bridge and draft checks passed.')
 assert plistlib.loads((ios/'Info.plist').read_bytes())['CADisableMinimumFrameDurationOnPhone']
 bridge=(native/'PacaiBridge.m').read_text()
-for event in ['NSProcessInfoPowerStateDidChangeNotification','NSProcessInfoThermalStateDidChangeNotification','nativeOpened','nativeClosed']:
+for event in ['NSProcessInfoPowerStateDidChangeNotification','NSProcessInfoThermalStateDidChangeNotification','PacaiRoom','shellEvent']:
     assert event in bridge
 selection=(ios/'Agent/MessageList/MessageListInfrastructure.swift').read_text()
 assert 'maximumFramesPerSecond' in selection and 'link.targetTimestamp - link.timestamp' in selection

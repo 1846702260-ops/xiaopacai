@@ -43,7 +43,10 @@ extension Pages on _StudioState {
   double get keyboard => MediaQuery.viewInsetsOf(context).bottom;
   double get footer => math.max(
     0,
-    56 + math.min(20.0, MediaQuery.viewPaddingOf(context).bottom) - keyboard,
+    (integrated
+            ? 58 + MediaQuery.viewPaddingOf(context).bottom
+            : 56 + math.min(20.0, MediaQuery.viewPaddingOf(context).bottom)) -
+        keyboard,
   );
   double get avatarSize =>
       petSize - math.max(0.0, petSize - 44) * (keyboard / 240).clamp(0, 1);
@@ -59,7 +62,9 @@ extension Pages on _StudioState {
                 ? 80
                 : 205
           : 0);
-  void jump(int i) {
+  void jump(int i, {bool fromHost = false}) {
+    if (integrated && !fromHost && i != section)
+      shellEvent('local:${nativeRooms[i]}');
     if (i == section && i != 0 && !archiveOpen && roomScroll.hasClients) {
       roomScroll.animateTo(
         0,
@@ -108,6 +113,22 @@ extension Pages on _StudioState {
                 ),
               ),
             ),
+            if (fullEdition)
+              Positioned(
+                left: 46,
+                top: 1,
+                child: frost(
+                  IconButton(
+                    tooltip: ['智能对话', '智能动态', '智能点子', '智能目标', '智能文件'][section],
+                    icon: Icon(
+                      Icons.auto_awesome_outlined,
+                      size: 19,
+                      color: lime,
+                    ),
+                    onPressed: () => launchNative(nativeRooms[section]),
+                  ),
+                ),
+              ),
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -431,8 +452,7 @@ extension Pages on _StudioState {
         ),
         if (fullEdition) ...[
           gap,
-          rowCard(Icons.apps_rounded, '本机工作台', '原生聊天、技能、终端与设备', nativeHub),
-          nativeLinks(['chat', 'models', 'skills', 'memory']),
+          nativeLinks(['chat', 'skills', 'memory', 'routines', 'devices']),
         ],
         heading('灵感漫游', '换一组', () {
           page = (page + 2) % ideas.length;
@@ -1168,7 +1188,7 @@ extension Pages on _StudioState {
           ),
           gap,
           if (fullEdition) ...[
-            rowCard(Icons.apps_rounded, '本机工作台', '所有原生功能与设置', nativeHub),
+            rowCard(Icons.apps_rounded, '全部工具', '设备、终端、存储与备份', nativeHub),
             nativeLinks([
               'library',
               'chatFiles',
@@ -1300,6 +1320,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v3.1.0', style: style(12, muted))),
+          Center(child: Text('小趴菜   v4.0.0', style: style(12, muted))),
         ]);
 }

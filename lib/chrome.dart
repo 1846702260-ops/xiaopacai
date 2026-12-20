@@ -272,8 +272,8 @@ extension ActionMenu on _StudioState {
       ('搜索会话', Icons.search_rounded, openMenu),
       ('模型与思考强度', Icons.layers_outlined, models),
       if (fullEdition) ...[
-        ('本机工作台', Icons.apps_rounded, nativeHub),
-        ('原生主聊天', Icons.forum_outlined, () => launchNative('chat')),
+        ('全部工具', Icons.apps_rounded, nativeHub),
+        ('智能对话', Icons.forum_outlined, () => launchNative('chat')),
         if (input.text.trim().isNotEmpty && !recording && section == 0)
           (
             '带入草稿文字',

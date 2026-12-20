@@ -1,6 +1,6 @@
-# 小趴菜 v3.0.0 · iPhone 完整版
+# 小趴菜 v3.1.0 · iPhone 完整版
 
-[下载未签名 IPA](https://github.com/1846702260-ops/xiaopacai/releases/download/v3.0.0/Pacai-v3.0.0.ipa) · [SHA-256](SHA256SUMS) · [完整构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/full.yml) · [旧版 v2.5.0](https://github.com/1846702260-ops/xiaopacai/releases/tag/v2.5.0)
+[下载未签名 IPA](https://github.com/1846702260-ops/xiaopacai/releases/download/v3.1.0/Pacai-v3.1.0.ipa) · [SHA-256](SHA256SUMS) · [完整构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/full.yml) · [旧版 v2.5.0](https://github.com/1846702260-ops/xiaopacai/releases/tag/v2.5.0)
 
 适用于 iOS 16 及以上的 arm64 设备。以 [nanoMuse iOS 1.0.12 源码](https://github.com/nano-muse/nanoMuse/tree/b5fe247f916ec0779dd750a808b393ad785a9240/android/src/ios) 为应用工程，嵌入 Flutter 3.32.8 的小趴菜界面。内置原生智能体、iSH、Alpine 文件系统、FFmpeg、语音活动检测和三个系统扩展。没有内置大语言模型权重。原生聊天需要配置模型服务商或登录可用账户，可独立于 Python 服务使用。
 
@@ -12,6 +12,18 @@
 2. 本机工作台可搜索 35 个入口。动态、点子、目标、资源库页顶部分别提供原生快捷入口。可查看本机长期记忆、技能、定时任务、编程智能体、设备、终端、文件、权限、网络和备份。部分功能需要在线账号、外部设备或相应系统授权。
 3. Flutter 聊天继续支持 Hermes、通用接口及 nanoMuse 远程服务。原生与 Flutter 的会话、模型密钥、形象和偏好各自保存。聊天输入文字后可点「··· → 带入草稿文字」，在原生聊天确认填入或追加。仅传递文字，不会自动发送。回到小趴菜后原草稿仍在。
 4. 原生 Linux 环境使用应用沙盒，首次初始化会额外占用存储空间。请只授权可信的工具，留意文件共享、设备连接和模型调用涉及的数据与费用。
+
+## 动态刷新和发热控制
+
+支持 ProMotion 的 iPhone 在滚动、抽屉拖动等交互中由系统动态调度，最高 120 Hz。普通 60 Hz 屏幕、系统「限制帧速率」、低电量模式和温度保护都会影响实际刷新率。应用不会常驻计时器来维持高帧率。
+
+- 首页入场约 3 秒后停止装饰动画，点击宠物仍有反馈。语音输入和朗读期间保留状态提示。原生语音指示器最多每秒更新 30 次。
+- iOS 报告热状态达到 fair 或开启低电量模式时，降低 Flutter 实时模糊和动画负载，原生流式文字直接显示。系统恢复后自动解除。此策略读取系统状态，不读取电池温度。
+- 通用接口和 Hermes 的流式文字合并排版，正常约 33 毫秒一次，节能时约 80 毫秒一次。最终回复直接显示，触控和列表滚动不受文字更新间隔限制。
+
+### 性能回归验证
+
+运行 `flutter test --dart-define=PACAI_FULL=true` 检查静置动画回调、原生页遮挡、热状态切换、宠物互动和流式输出。界面测试仅验证调度行为。真机对比建议使用相同机型、亮度和会话，断开充电，冷却至相同初始状态，在 Instruments 中用 Animation Hitches 和 Energy Log 分别记录静置 60 秒、连续滚动 30 秒、长回复 5 分钟的卡顿与能耗。120 Hz 下单帧时间预算约 8.33 毫秒。比较 v3.0.0 与 v3.1.0 时保持系统设置一致。
 
 ## 自签注意事项
 
@@ -114,7 +126,7 @@ flutter analyze
 flutter test --dart-define=PACAI_FULL=true
 bash full/checks.sh
 bash full/build.sh
-python3 full/verify.py build/Pacai-v3.0.0.ipa
+python3 full/verify.py build/Pacai-v3.1.0.ipa
 ```
 
 组合应用按 [GPL-3.0-or-later](LICENSE) 发布，见 [NOTICE](NOTICE)。完整修改包括 lib、ios/Runner/AppDelegate.m、full 及工作流。上游完整代码由上述固定提交和 iSH 子模块提供。Flutter 和第三方库保留各自许可。默认不使用 Apple 分发证书。组件测试截图由 Flutter 测试渲染，不能验证真机帧率、原生授权或自签后的行为。

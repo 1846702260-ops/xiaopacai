@@ -296,7 +296,18 @@ void main() {
     await t.pump();
     expect(messages.last['action'], 'chat');
     await native('delta', '很高兴');
+    await native('delta', '听见');
+    await t.pump(const Duration(milliseconds: 34));
+    expect(find.text('很高兴听见'), findsOneWidget);
+    await native('performance', {'thermal': 2, 'lowPower': false});
+    await native('delta', '你的');
+    await t.pump(const Duration(milliseconds: 81));
+    expect(find.text('很高兴听见你的'), findsOneWidget);
+    await native('delta', '声音。');
     await native('answer', '很高兴听见你的声音。');
+    await t.pump(const Duration(milliseconds: 85));
+    expect(find.text('很高兴听见你的声音。'), findsOneWidget);
+    await native('performance', {'thermal': 0, 'lowPower': false});
     await snap('Voice');
     expect(messages.last['action'], 'speak');
     await t.tap(find.byIcon(Icons.call_end_rounded));

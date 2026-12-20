@@ -25,10 +25,15 @@ class PacaiDockState extends State<PacaiDock> {
   @override
   void didUpdateWidget(PacaiDock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.section != widget.section) drag = null;
+    if (oldWidget.section != widget.section) {
+      drag = null;
+      if (pointer != null) interrupted = true;
+    }
   }
 
   double? drag;
+  int? pointer;
+  bool interrupted = false;
   @override
   Widget build(BuildContext context) {
     final selected = widget.section;
@@ -42,119 +47,146 @@ class PacaiDockState extends State<PacaiDock> {
           builder: (context, box) {
             final width = box.maxWidth / _tabs.length;
             void move(Offset p) {
+              if (!mounted || interrupted) return;
               final next = (p.dx / width - .5).clamp(0.0, 4.0);
               setState(() => drag = next);
             }
 
-            void release({bool cancel = false}) {
-              final target = drag?.round();
-              setState(() => drag = null);
-              if (!cancel && target != null && target != selected)
-                widget.jump(target);
+            void reset() {
+              if (mounted && drag != null) setState(() => drag = null);
             }
 
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragStart: (d) => move(d.localPosition),
-              onHorizontalDragUpdate: (d) => move(d.localPosition),
-              onHorizontalDragEnd: (_) => release(),
-              onHorizontalDragCancel: () => release(cancel: true),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  TweenAnimationBuilder<double>(
-                    duration: Duration(
-                      milliseconds: !animate
-                          ? 0
-                          : drag != null
-                          ? 55
-                          : 290,
-                    ),
-                    curve: Curves.easeOutCubic,
-                    tween: Tween(end: drag ?? selected.toDouble()),
-                    builder: (_, x, child) {
-                      final stretch = animate
-                          ? math.sin(x * math.pi).abs() * .19
-                          : 0;
-                      return Align(
-                        alignment: Alignment(x / 2 - 1, 0),
-                        child: Transform.scale(
-                          scaleX: 1.0 + stretch,
-                          scaleY: 1 - stretch * .43,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: SizedBox(
-                      width: width,
-                      child: Center(
-                        child: Container(
-                          width: width * .81,
-                          height: 45,
-                          decoration: BoxDecoration(
-                            color: const Color(0x22b5b5bc),
-                            borderRadius: BorderRadius.circular(30),
+            // Accepted Flutter drags can report an end for a system cancellation.
+            // Only the primary finger actually lifting commits a selection.
+            return Listener(
+              onPointerDown: (e) {
+                if (pointer != null) {
+                  interrupted = true;
+                  reset();
+                  return;
+                }
+                pointer = e.pointer;
+                interrupted = false;
+              },
+              onPointerCancel: (e) {
+                if (e.pointer == pointer) {
+                  interrupted = true;
+                  pointer = null;
+                  reset();
+                }
+              },
+              onPointerUp: (e) {
+                if (!mounted || e.pointer != pointer) return;
+                pointer = null;
+                final target = (e.localPosition.dx / width).floor().clamp(0, 4);
+                final commit =
+                    !interrupted && drag != null && target != selected;
+                reset();
+                if (commit) widget.jump(target);
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (d) => move(d.localPosition),
+                onHorizontalDragUpdate: (d) => move(d.localPosition),
+                onHorizontalDragEnd: (_) => reset(),
+                onHorizontalDragCancel: reset,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      duration: Duration(
+                        milliseconds: !animate
+                            ? 0
+                            : drag != null
+                            ? 55
+                            : 290,
+                      ),
+                      curve: Curves.easeOutCubic,
+                      tween: Tween(end: drag ?? selected.toDouble()),
+                      builder: (_, x, child) {
+                        final stretch = animate
+                            ? math.sin(x * math.pi).abs() * .19
+                            : 0;
+                        return Align(
+                          alignment: Alignment(x / 2 - 1, 0),
+                          child: Transform.scale(
+                            scaleX: 1.0 + stretch,
+                            scaleY: 1 - stretch * .43,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: SizedBox(
+                        width: width,
+                        child: Center(
+                          child: Container(
+                            width: width * .81,
+                            height: 45,
+                            decoration: BoxDecoration(
+                              color: const Color(0x22b5b5bc),
+                              borderRadius: BorderRadius.circular(30),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Row(
-                    children: [
-                      for (final (index, id) in _tabs.indexed)
-                        Expanded(
-                          child: Semantics(
-                            selected: selected == index,
-                            button: true,
-                            child: Tooltip(
-                              message: sections[id],
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => widget.jump(id),
-                                child: Center(
-                                  child: AnimatedScale(
-                                    scale: preview == index ? 1.07 : .92,
-                                    curve: Curves.easeOutBack,
-                                    duration: Duration(
-                                      milliseconds: animate ? 285 : 0,
-                                    ),
-                                    child: Badge(
-                                      isLabelVisible:
-                                          index == 3 && widget.badge,
-                                      backgroundColor: lime,
-                                      child: index == 0 || index == 4
-                                          ? CustomPaint(
-                                              size: const Size.square(24),
-                                              painter: _TabGlyph(
-                                                index,
-                                                preview == index,
+                    Row(
+                      children: [
+                        for (final (index, id) in _tabs.indexed)
+                          Expanded(
+                            child: Semantics(
+                              selected: selected == index,
+                              button: true,
+                              child: Tooltip(
+                                message: sections[id],
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => widget.jump(id),
+                                  child: Center(
+                                    child: AnimatedScale(
+                                      scale: preview == index ? 1.07 : .92,
+                                      curve: Curves.easeOutBack,
+                                      duration: Duration(
+                                        milliseconds: animate ? 285 : 0,
+                                      ),
+                                      child: Badge(
+                                        isLabelVisible:
+                                            index == 3 && widget.badge,
+                                        backgroundColor: lime,
+                                        child: index == 0 || index == 4
+                                            ? CustomPaint(
+                                                size: const Size.square(24),
+                                                painter: _TabGlyph(
+                                                  index,
+                                                  preview == index,
+                                                ),
+                                              )
+                                            : Icon(
+                                                preview == index
+                                                    ? [
+                                                        Icons.chat,
+                                                        Icons.feed_rounded,
+                                                        Icons.lightbulb_rounded,
+                                                        Icons.check_box_rounded,
+                                                        Icons.widgets,
+                                                      ][index]
+                                                    : symbols[index],
+                                                size: 24,
+                                                color: preview == index
+                                                    ? Colors.white
+                                                    : Colors.white70,
                                               ),
-                                            )
-                                          : Icon(
-                                              preview == index
-                                                  ? [
-                                                      Icons.chat,
-                                                      Icons.feed_rounded,
-                                                      Icons.lightbulb_rounded,
-                                                      Icons.check_box_rounded,
-                                                      Icons.widgets,
-                                                    ][index]
-                                                  : symbols[index],
-                                              size: 24,
-                                              color: preview == index
-                                                  ? Colors.white
-                                                  : Colors.white70,
-                                            ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             );
           },

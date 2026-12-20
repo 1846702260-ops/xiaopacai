@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-path = Path("小趴菜_v3.1.0.ipa")
+path = Path("小趴菜_v4.0.0.ipa")
 for line in Path("SHA256SUMS").read_text().splitlines():
     expected, filename = line.split(maxsplit=1)
     assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == expected

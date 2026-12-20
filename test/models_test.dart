@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket/main.dart';
+import 'package:pocket/legacy.dart';
 
 void main() {
   test('Default profiles preserve provider defaults', () {

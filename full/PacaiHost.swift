@@ -1,35 +1,31 @@
-// 小趴菜 · GPL-3.0-or-later. Built into the nanoMuse application target.
+// 小趴菜 · GPL-3.0-or-later
 import SwiftUI
 import UIKit
 
-struct PocketController: UIViewControllerRepresentable {
-    let open: (String) -> Void
+struct PacaiHost: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        PacaiMakeController(open)
+        let locale = context.environment.locale
+        return PacaiMakeController({
+            UIHostingController(rootView: PacaiContentView()
+                .environmentObject(ShareCoordinator.shared)
+                .environment(\.locale, locale))
+        }, { args in PacaiFlow.shared.dispatch(args) })
     }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
     static func dismantleUIViewController(_ controller: UIViewController, coordinator: ()) {
         PacaiReleaseController(controller)
     }
-    func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
 
-@MainActor
-final class PacaiDraft: ObservableObject {
-    static let shared = PacaiDraft()
-    @Published var text = ""
-}
-
-struct PacaiHost: View {
-    @StateObject private var flow = PacaiFlow.shared
-
+private struct PacaiContentView: View {
+    @ObservedObject private var flow = PacaiFlow.shared
     var body: some View {
         NanoMuseRoot()
             .environmentObject(flow)
-            .preferredColorScheme(.dark)
+            .environment(\.colorScheme, .dark)
             .tint(flow.accent)
             .sheet(item: $flow.tool, onDismiss: { flow.publish() }) { tool in
                 PacaiDetail(key: tool.id)
-                    .environmentObject(flow)
                     .preferredColorScheme(.dark)
                     .tint(flow.accent)
                     .presentationDragIndicator(.visible)
@@ -39,101 +35,130 @@ struct PacaiHost: View {
 
 struct PacaiTool: Identifiable { let id: String }
 
-/// One persistent shell owns the five sections and the two chat transports.
-/// Share display preferences, drawer titles and the three visible tasks in memory.
+/// Only appearance and transient navigation live here. The store, chat VM,
+/// provider registry, scheduler, document library and permissions stay upstream.
 @MainActor
 final class PacaiFlow: ObservableObject {
     static let shared = PacaiFlow()
-    func showLocal() { receive("local:" + last) }
-    @Published var pocket = true
-    @Published var covered = false
     @Published var tool: PacaiTool?
-    @Published var titles: [String] = []
-    @Published var nickname = "小趴菜"
-    @Published var accent = Color(red: 0.847, green: 0.988, blue: 0.533)
-    @Published var portrait: UIImage?
-    @Published var diameter: CGFloat = 66
-    @Published var showPet = true
-    @Published var pending = false
-    @Published var theme = 0
-    @Published var haze = 1.0
-    struct TaskRow: Equatable { let index: Int; let title: String }
-    @Published var tasks: [TaskRow] = []
-    @Published var remaining = 0
-    private var skin = -1
-    private var color = 0
-    private var local = Set<String>(["chat"])
-    private var last = "chat"
-    private var ready = false
-    private var cachedLabel: String?
+    @Published private(set) var preferences: [String: Any] = [:]
+    private var room = "chat"
+    private var hidden = false
+    private var side = false
+    private var studio = false
+    private let key = "pacai.presentation.5"
+    private let legacy = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("pacai-v2.json")
+    private let allowed: Set<String> = ["petName", "petSize", "skin", "showPet", "accent", "backdrop", "haze", "motion", "haptics"]
 
-    func prefersPocket(_ tab: NanoMuseTab) -> Bool { local.contains(tab.rawValue) }
-    func select(_ tab: NanoMuseTab, local usePocket: Bool, command: String = "") {
-        if usePocket { local.insert(tab.rawValue) } else { local.remove(tab.rawValue) }
-        if pocket != usePocket {
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            pocket = usePocket
+    private init() {
+        if let saved = UserDefaults.standard.dictionary(forKey: key) {
+            preferences = saved
+        } else if FileManager.default.fileExists(atPath: legacy.path) {
+            let file = legacy
+            Task.detached(priority: .utility) {
+                guard let data = try? Data(contentsOf: file),
+                      let old = try? JSONSerialization.jsonObject(with: data) as? [String:Any] else { return }
+                let values = old.filter { ["petName","petSize","skin","showPet","accent","backdrop","haze","motion","haptics"].contains($0.key) }
+                guard let payload = try? JSONSerialization.data(withJSONObject: values) else { return }
+                await PacaiFlow.shared.restore(payload)
+            }
         }
-        last = tab.rawValue
-        publish(command)
+    }
+
+    private func restore(_ payload: Data) {
+        guard preferences.isEmpty, let old = try? JSONSerialization.jsonObject(with: payload) as? [String:Any] else { return }
+        preferences = old
+        UserDefaults.standard.set(old, forKey: key)
+        publish("appearance")
+    }
+    var nickname: String { preferences["petName"] as? String ?? "小趴菜" }
+    var diameter: CGFloat { CGFloat((preferences["petSize"] as? NSNumber)?.doubleValue ?? 66) }
+    var showPet: Bool { preferences["showPet"] as? Bool ?? true }
+    var theme: Int { preferences["backdrop"] as? Int ?? 0 }
+    var haze: Double { (preferences["haze"] as? NSNumber)?.doubleValue ?? 1 }
+    var animate: Bool { preferences["motion"] as? Bool ?? true }
+    var accent: Color {
+        let c = preferences["accent"] as? Int ?? 0xffd8fc88
+        return Color(red: Double((c >> 16) & 255)/255, green: Double((c >> 8) & 255)/255, blue: Double(c & 255)/255)
+    }
+    func sync(_ tab: NanoMuseTab, hidden: Bool, side: Bool) {
+        room = tab.rawValue
+        self.hidden = hidden
+        self.side = side
+        publish()
+    }
+    func studioFace(_ active: Bool) {
+        guard active != studio else { return }
+        studio = active
+        publish()
+    }
+    private var state: [String:Any] {
+        ["room": room, "hidden": hidden, "side": side, "studio": studio, "prefs": preferences,
+         "legacy": FileManager.default.fileExists(atPath: legacy.path)]
     }
     func publish(_ command: String = "") {
-        guard ready else { return }
-        if pocket && tool == nil && (last == "chat" || cachedLabel == nil) {
-            cachedLabel = NanoMuseModelSlots.line(.chat) ?? ""
-        }
-        let chat = cachedLabel ?? ""
-        NotificationCenter.default.post(name: Notification.Name("PacaiRoom"), object: [
-            "model": chat,
-            "room": last, "visible": pocket && tool == nil, "command": command
-        ] as [String: Any])
+        var info = state
+        info["command"] = command
+        NotificationCenter.default.post(name: Notification.Name("PacaiState"), object: info)
     }
-    func receive(_ name: String) {
-        if name == "ready" { ready = true; publish(); return }
-        if name.hasPrefix("state:") {
-            guard let data = String(name.dropFirst(6)).data(using: .utf8),
-                  let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-            if let text = state["name"] as? String, nickname != text { nickname = text }
-            if let list = state["titles"] as? [String], list != titles { titles = list }
-            if let value = state["background"] as? Int, theme != value { theme = value }
-            if let value = state["haze"] as? Double, haze != value { haze = value }
-            if let value = state["remaining"] as? Int, remaining != value { remaining = value }
-            if let rows = state["tasks"] as? [[String: Any]] {
-                let next = rows.compactMap { row -> TaskRow? in
-                    guard let index = row["index"] as? Int, let title = row["title"] as? String else { return nil }
-                    return TaskRow(index: index, title: title)
-                }
-                if tasks != next { tasks = next }
-            }
-            if let value = state["pet"] as? Bool, value != showPet { showPet = value }
-            if let value = state["busy"] as? Bool, value != pending { pending = value }
-            if let value = state["size"] as? NSNumber {
-                let size = CGFloat(value.doubleValue)
-                if size != diameter { diameter = size }
-            }
-            if let value = state["accent"] as? Int, value != color {
-                color = value
-                accent = Color(red: Double((value >> 16) & 255)/255,
-                               green: Double((value >> 8) & 255)/255,
-                               blue: Double(value & 255)/255)
-            }
-            if let value = state["skin"] as? Int, value != skin {
-                skin = value
-                portrait = UIImage(named: "PacaiPet\(value)")
-            }
-            return
+    func settings() { publish("settings") }
+
+    func dispatch(_ args: [String:Any]) -> [String:Any] {
+        let action = args["action"] as? String ?? ""
+        switch action {
+        case "load": return state
+        case "model": return ["label": NanoMuseModelSlots.line(.chat) ?? "选择模型"]
+        case "save":
+            preferences = args.filter { allowed.contains($0.key) }
+            UserDefaults.standard.set(preferences, forKey: key)
+        case "select", "agent":
+            NotificationCenter.default.post(name: Notification.Name("PacaiPick"), object: action == "agent" ? "agent" : args["room"] as? String ?? "")
+        case "open":
+            if let route = args["route"] as? String { tool = PacaiTool(id: route) }
+        case "export":
+            if FileManager.default.fileExists(atPath: legacy.path) { tool = PacaiTool(id: "export") }
+        case "hermes": return installHermes(args)
+        default: break
         }
-        if name == "cover" || name == "reveal" { covered = name == "cover"; return }
-        if name == "drawer" || name.hasPrefix("draft:") || name.hasPrefix("local:") || NanoMuseTab(rawValue: name) != nil {
-            NotificationCenter.default.post(name: Notification.Name("PacaiPick"), object: name)
-            return
+        return state
+    }
+    var archive: URL { legacy }
+
+    private func installHermes(_ args: [String:Any]) -> [String:Any] {
+        guard let root = args["root"] as? String, let url = URL(string: root),
+              url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
+              url.query == nil, url.fragment == nil,
+              let token = args["token"] as? String, !token.isEmpty,
+              let model = args["model"] as? String, !model.isEmpty else { return ["error":"网关配置无效"] }
+        let store = ProviderConfigStore.shared
+        if store.instances.contains(where: { $0.customBaseURL == root && $0.label.hasPrefix("Hermes ·") }) {
+            return ["error":"此网关已添加，请在模型服务商中管理"]
         }
-        cachedLabel = nil
-        tool = PacaiTool(id: name)
-        publish()
+        let instance = ProviderInstance(label: "Hermes · " + (url.host ?? ""), providerType: .openAI,
+            credentialType: .apiKey, customBaseURL: root, appendV1Suffix: true)
+        ProviderKeychainHelper.saveAPIKey(token, instanceId: instance.id)
+        guard ProviderKeychainHelper.loadAPIKey(instanceId: instance.id) == token else {
+            return ["error":"钥匙串写入失败，请检查自签权限"]
+        }
+        store.addInstance(instance)
+        let entry = ModelEntry(providerInstanceId: instance.id,
+            model: LLMModel(id: model, displayName: model, provider: instance.providerType.rawValue), isCustom: true)
+        if !store.addEntry(entry) && !store.entries(for: instance.id).contains(where: { $0.model.id == model }) {
+            store.removeInstance(instance.id)
+            ProviderKeychainHelper.deleteAPIKey(instanceId: instance.id)
+            return ["error":"无法添加模型，请检查型号"]
+        }
+        NanoMuseModelSlots.use(.chat, providerId: instance.id, model: model)
+        return ["ok":true]
     }
 }
 
+private struct PacaiArchive: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [PacaiFlow.shared.archive], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
 private struct PacaiDetail: View {
     let key: String
     @Environment(\.dismiss) private var dismiss
@@ -153,6 +178,7 @@ private struct PacaiDetail: View {
 
     @ViewBuilder private func destination(_ key: String) -> some View {
         switch key {
+        case "export": PacaiArchive()
         case "setup":
             NanoMuseFirstRunView(onStart: { dismiss() }, onSettings: { setupSettings = true })
                 .sheet(isPresented: $setupSettings) {
@@ -162,7 +188,6 @@ private struct PacaiDetail: View {
         case "chatModel":
             NavigationStack { NanoMuseSlotPickerView(slot: .chat, onPick: { dismiss() }) }
         case "terminal": NavigationStack { ISHTerminalView() }
-        case "classic": ContentView().nanoMuseStudioPresenter(enabled: true)
         case "settings":
             NavigationStack { NanoMuseSettingsHomeView(onAllSettings: { allSettings = true }) }
                 .nanoMuseStudioPresenter(enabled: true)
@@ -233,36 +258,5 @@ struct PacaiCanvas: View {
                 }
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
-struct PacaiTasks: View {
-    @ObservedObject private var flow = PacaiFlow.shared
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button { flow.receive("local:goals") } label: {
-                HStack {
-                    Label("我的待办", systemImage: "checklist").font(.headline)
-                    Spacer()
-                    Text("\(flow.remaining)").monospacedDigit()
-                    Image(systemName: "chevron.right").font(.caption)
-                }.frame(minHeight: 40)
-            }
-            ForEach(flow.tasks, id: \.index) { task in
-                Button {
-                    flow.publish("done:\(task.index):\(task.title)")
-                } label: {
-                    HStack {
-                        Image(systemName: "circle").foregroundStyle(flow.accent)
-                        Text(task.title).lineLimit(2).multilineTextAlignment(.leading)
-                        Spacer()
-                    }.frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("标记为完成")
-            }
-        }.padding(.horizontal, 14).padding(.vertical, 6)
-            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 20))
     }
 }

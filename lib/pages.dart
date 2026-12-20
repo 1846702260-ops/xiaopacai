@@ -1,13 +1,5 @@
-part of 'main.dart';
+part of 'legacy.dart';
 
-const sections = ['聊天', '动态', '点子', '目标', '资源库'];
-const symbols = [
-  Icons.chat_bubble_outline_rounded,
-  Icons.feed_outlined,
-  Icons.lightbulb_outline_rounded,
-  Icons.check_box_outlined,
-  Icons.widgets_outlined,
-];
 Widget frost(Widget child, {double radius = 30, bool editor = false}) =>
     ClipRRect(
       borderRadius: BorderRadius.circular(radius),
@@ -86,7 +78,7 @@ extension Pages on _StudioState {
     refresh();
   }
 
-  Widget dock() => _Dock(section, motion, approval != null || busy, jump);
+  Widget dock() => PacaiDock(section, motion, approval != null || busy, jump);
   Widget toolbar() => SizedBox(
     child: Padding(
       padding: EdgeInsets.fromLTRB(

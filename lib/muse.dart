@@ -1,4 +1,4 @@
-part of 'main.dart';
+part of 'legacy.dart';
 
 const museSections = {
   'threads': '远程会话',

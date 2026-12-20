@@ -1,4 +1,4 @@
-part of 'main.dart';
+part of 'legacy.dart';
 
 extension Preferences on _StudioState {
   void settings() async {

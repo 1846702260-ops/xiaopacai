@@ -1,4 +1,4 @@
-part of 'main.dart';
+part of 'legacy.dart';
 
 extension AgentActions on _StudioState {
   bool get isAgent => config['mode'] == 'hermes';

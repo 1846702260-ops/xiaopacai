@@ -1,4 +1,4 @@
-part of 'main.dart';
+part of 'legacy.dart';
 
 List<String> pictures(Map message) => [
   if (message['image'] is String) message['image'],

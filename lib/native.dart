@@ -1,4 +1,4 @@
-part of 'main.dart';
+part of 'legacy.dart';
 
 const fullEdition = bool.fromEnvironment('PACAI_FULL');
 const nativeRooms = ['chat', 'feed', 'ideas', 'goals', 'library'];

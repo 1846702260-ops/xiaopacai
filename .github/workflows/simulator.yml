@@ -1,8 +1,6 @@
-name: iPhone interaction check
+name: Legacy simulator check
 on:
   workflow_dispatch:
-  push:
-    paths: ['tool/simulator.dart', '.github/workflows/simulator.yml']
 permissions:
   contents: read
 jobs:

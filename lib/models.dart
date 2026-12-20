@@ -1,4 +1,4 @@
-part of 'main.dart';
+part of 'legacy.dart';
 
 const presets = <(String, String, String)>[
   ('Hermes Agent', '', ''),

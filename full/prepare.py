@@ -27,28 +27,6 @@ change('MinisApp.swift','NanoMuseRoot() // nanoMuse:', 'PacaiHost() // nanoMuse:
 change('NanoMuse/NanoMuseShell.swift','private struct NanoMuseClassicCover:', 'struct NanoMuseClassicCover:')
 from fuse import integrate
 integrate(ios, change)
-# The imported draft stays in memory until the user chooses a target composer.
-change('NanoMuse/NanoMuseChatCards.swift','struct NanoMuseChatCardsHost: View {',
-       '''struct NanoMuseChatCardsHost: View {
-    @ObservedObject private var pacaiDraft = PacaiDraft.shared''')
-change('NanoMuse/NanoMuseChatCards.swift','            if let pendingHandOver = handOver.pending, pendingHandOver.sessionKey == key {',
-       r'''            if !pacaiDraft.text.isEmpty {
-                HStack {
-                    Button {
-                        let incoming = pacaiDraft.text
-                        guard !incoming.isEmpty else { return }
-                        pacaiDraft.text = ""
-                        vm.inputText += (vm.inputText.isEmpty ? "" : "\n") + incoming
-                    } label: {
-                        Label(vm.inputText.isEmpty ? "填入小趴菜草稿" : "追加小趴菜草稿", systemImage: "text.badge.plus")
-                    }
-                    Spacer()
-                    Button { pacaiDraft.text = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel("取消带入")
-                }
-                .font(.subheadline).padding(12).background(.thinMaterial, in: Capsule())
-            }
-            if let pendingHandOver = handOver.pending, pendingHandOver.sessionKey == key {''')
 # Unprovisioned App Groups return nil on self-signed phones. Never force unwrap.
 for file, ident, count in [('Agent/Chat/AIChatViewModel+RequestBudget.swift','SharedContainerStore.appGroupID',2),
                            ('FileProvider/FileProviderExtension.swift',f'"group.{old}"',1)]:
@@ -104,50 +82,9 @@ shutil.copyfile(overlay/'PacaiHost.swift',native/'PacaiHost.swift')
 header=ios/'MinisApp-Bridging-Header.h'
 header.write_text(header.read_text()+'\n'+(overlay/'Bridge.h').read_text())
 
-# Reuse the same Keychain, attachments, speech and model transport code as the standalone build.
-bridge = (runner/'AppDelegate.m').read_text()
-bridge = bridge[bridge.index('#import <AVFoundation'):].replace('AppDelegate','PacaiBridge')
-bridge = '#import <Flutter/Flutter.h>\n'+bridge.replace('@interface PacaiBridge ()', '@interface PacaiBridge : NSObject')
-bridge = bridge.replace('- (OSStatus)save:(NSDictionary *)entry;','''@property(nonatomic,weak) FlutterViewController *controller;
-@property(nonatomic,copy) void (^openNative)(NSString *);
-- (void)connect:(FlutterViewController *)vc;
-- (void)disconnect;
-- (OSStatus)save:(NSDictionary *)entry;''')
-bridge = bridge[:bridge.index('- (BOOL)application:')]+'''- (void)connect:(FlutterViewController *)vc {
-  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(room:) name:@"PacaiRoom" object:nil];
-
-  '''+bridge[bridge.index('channel = [FlutterMethodChannel'):]
-bridge = bridge.replace('if ([call.method isEqual:@"recents"]) {','''if ([call.method isEqual:@"shellEvent"]) {
-          NSString *event = call.arguments[@"event"];
-          if ([event isKindOfClass:NSString.class] && weakSelf.openNative) weakSelf.openNative(event);
-          result(nil);
-          return;
-        }
-        if ([call.method isEqual:@"openNative"]) {
-          if (![call.arguments isKindOfClass:NSString.class] || !weakSelf.openNative) {
-            result([FlutterError errorWithCode:@"route" message:@"入口不可用" details:nil]);
-            return;
-          }
-          weakSelf.openNative(call.arguments);
-          result(nil);
-          return;
-        }
-        if ([call.method isEqual:@"recents"]) {''')
-bridge = bridge.replace('return [super application:app didFinishLaunchingWithOptions:options];','''}
-- (void)disconnect {
-  [[NSNotificationCenter defaultCenter] removeObserver:self];
-  [channel setMethodCallHandler:nil];
-  [session invalidateAndCancel];
-  [engine stop];
-  [listening cancel];
-  [speaker stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
-  self.openNative = nil;
-}
-- (void)room:(NSNotification *)note {
-  [channel invokeMethod:@"room" arguments:note.object];
-''').replace('.window.rootViewController','.controller')
-assert 'GeneratedPluginRegistrant' not in bridge and 'UIApplication *)app' not in bridge
-(native/'PacaiBridge.m').write_text(bridge+'\n'+(overlay/'Bridge.m').read_text())
+# The release bridge only hosts UIKit and dispatches to nanoMuse.
+bridge = (overlay/'Bridge.m').read_text().replace('#import "MinisApp-Bridging-Header.h"', (overlay/'Bridge.h').read_text())
+(native/'PacaiBridge.m').write_text(bridge)
 
 # Only request peak refresh during direct manipulation. Do not run an idle link.
 selection = 'Agent/MessageList/MessageListInfrastructure.swift'

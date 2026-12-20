@@ -14,7 +14,7 @@ with ZipFile(sys.argv[1]) as z:
     print({k: info.get(k) for k in ['CFBundleIdentifier','CFBundleDisplayName','CFBundleShortVersionString','CFBundleVersion','MinimumOSVersion']})
     assert info['CFBundleIdentifier']=='com.xiaopacai.pocket'
     assert info['CFBundleDisplayName']=='小趴菜'
-    assert info['CFBundleShortVersionString']=='4.0.0' and info['CFBundleVersion']=='12'
+    assert info['CFBundleShortVersionString']=='5.0.0' and info['CFBundleVersion']=='13'
     assert info['CADisableMinimumFrameDurationOnPhone']
     assert not any('embedded.mobileprovision' in n for n in names)
     exts=[n[len(base):-len('Info.plist')] for n in names if n.startswith(base+'PlugIns/') and n.endswith('.appex/Info.plist')]
@@ -27,9 +27,8 @@ with ZipFile(sys.argv[1]) as z:
     for name in ['Minis','alpine-rootfs.zip','Frameworks/App.framework/App','Frameworks/Flutter.framework/Flutter','Frameworks/libavcodec.framework/libavcodec','Frameworks/RealTimeCutVADCXXLibrary.framework/RealTimeCutVADCXXLibrary','OpenSource/LICENSE']:
         print(name,z.getinfo(base+name).file_size)
     assert any(n.endswith('/silero_vad.onnx') for n in names)
-    for i in range(3):
-        name=f'PacaiPet{i}.png'
-        assert z.read(base+name)==Path('full',name).read_bytes()
-    assert b'PacaiBridge' in z.read(base+'Minis')
+    main=z.read(base+'Minis')
+    assert b'pacai/content' in main and b'PacaiBridge' in main
+    assert b'Pocket.chat' not in main, 'Old provider storage linked'
     assert z.read(base+'Frameworks/App.framework/flutter_assets/assets/aurora.png')==Path('assets/aurora.png').read_bytes()
     print('OK',len(names),Path(sys.argv[1]).stat().st_size)

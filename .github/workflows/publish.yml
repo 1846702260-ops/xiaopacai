@@ -1,0 +1,27 @@
+name: Publish verified full IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify full package and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 test/package.py
+          version=$(awk '/^version:/ {split($2,v,"+");print v[1]}' pubspec.yaml)
+          test -f "小趴菜_v$version.ipa"
+          cp "小趴菜_v$version.ipa" "Pacai-v$version.ipa"
+          sha256sum "Pacai-v$version.ipa" > SHA256SUMS
+          awk '/^## / {if (++n==2) exit} n==1' CHANGELOG.md > notes.md
+          echo '适用于 iOS 16+，未签名。包含小组件、文件提供器与分享扩展，需分别签名。请先备份旧数据。源码与自签说明见本版本仓库 README。' >> notes.md
+          gh release create "v$version" "Pacai-v$version.ipa" SHA256SUMS \
+            --target "$GITHUB_SHA" --title "小趴菜 v$version · nanoMuse iOS 完整版" --notes-file notes.md

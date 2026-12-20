@@ -148,6 +148,8 @@ class _StudioState extends State<Studio>
       }
     }
 
+    // Rebuild the drawer on data changes, never for each drag sample.
+    Widget? drawerLayer;
     return AnimatedBuilder(
       animation: menu,
       child: page,
@@ -185,7 +187,7 @@ class _StudioState extends State<Studio>
                     bottom: 0,
                     left: (t - 1) * width,
                     width: width,
-                    child: drawer(),
+                    child: drawerLayer ??= RepaintBoundary(child: drawer()),
                   ),
                 Transform.translate(
                   key: const ValueKey('pushed-page'),
@@ -233,7 +235,20 @@ class _StudioState extends State<Studio>
       stream = true,
       saving = false;
   int section = 0, shelf = 0;
-  Timer? draftTimer;
+  Timer? draftTimer, streamTimer;
+  bool foreground = true, conserve = false;
+
+  // Preserve every token, coalesce only expensive layout and auto-scroll.
+  void showDelta() {
+    if (streamTimer != null || !foreground || nativeActive) return;
+    streamTimer = Timer(Duration(milliseconds: conserve ? 80 : 33), () {
+      streamTimer = null;
+      if (!mounted || !busy || !foreground || nativeActive) return;
+      refresh();
+      if (!upwards) bottom();
+    });
+  }
+
   bool upwards = false, nativeActive = false;
   String search = '', replyQuote = '';
   List notes = [], clips = [], todos = [];
@@ -304,6 +319,7 @@ class _StudioState extends State<Studio>
     WidgetsBinding.instance.removeObserver(this);
     platform.setMethodCallHandler(null);
     draftTimer?.cancel();
+    streamTimer?.cancel();
     menu.dispose();
     composerFocus.dispose();
     input.dispose();
@@ -319,6 +335,9 @@ class _StudioState extends State<Studio>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    foreground = state == AppLifecycleState.resumed;
+    refresh();
+    if (foreground && busy && !upwards) bottom();
     if (state == AppLifecycleState.paused) {
       if (recording) stopMic();
       draftTimer?.cancel();
@@ -359,7 +378,14 @@ class _StudioState extends State<Studio>
     if (!mounted) return;
     final v = event.arguments;
     switch (event.method) {
+      case 'performance':
+        final reduced = v['lowPower'] == true || v['thermal'] >= 1;
+        if (conserve == reduced) return;
+        conserve = reduced;
+      case 'nativeOpened':
+        nativeActive = true;
       case 'nativeClosed':
+        if (busy && !upwards) bottom();
         nativeActive = false;
       case 'config':
         config = Map<String, dynamic>.from(v);
@@ -411,7 +437,8 @@ class _StudioState extends State<Studio>
       case 'delta':
         if (busy && !isAgent && !isMuse) {
           partial += v;
-          if (!upwards) bottom();
+          showDelta();
+          return;
         }
       case 'answer':
         if (busy && !isAgent && !isMuse) finish(v);
@@ -1075,7 +1102,8 @@ class _StudioState extends State<Studio>
           ),
         ClipRect(
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+            enabled: !conserve,
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
             child: Material(
               color: const Color(0x99040709),
               child: SafeArea(
@@ -1513,200 +1541,203 @@ class _StudioState extends State<Studio>
   Widget build(BuildContext context) {
     final keys = MediaQuery.viewInsetsOf(context).bottom > 0;
     return TickerMode(
-      enabled: !nativeActive,
-      child: Scaffold(
-        body: pushMenu(
-          LayoutBuilder(
-            builder: (context, b) {
-              final voiceHeight = b.maxHeight * .67;
-              if (voice)
+      enabled: foreground && !nativeActive,
+      child: RenderBudget(
+        reduced: conserve,
+        child: Scaffold(
+          body: pushMenu(
+            LayoutBuilder(
+              builder: (context, b) {
+                final voiceHeight = b.maxHeight * .67;
+                if (voice)
+                  return Stack(
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: voiceHeight,
+                        child: const Aurora(),
+                      ),
+                      voiceView(),
+                      Positioned(
+                        top: MediaQuery.paddingOf(context).top + 65,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: pet(
+                            math.min(b.maxWidth * .61, b.maxHeight * .33),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
                 return Stack(
+                  fit: StackFit.expand,
                   children: [
+                    ColoredBox(
+                      color: [
+                        ink,
+                        Colors.black,
+                        const Color(0xff0d0c19),
+                        const Color(0xff101722),
+                      ][backdrop],
+                    ),
+                    if (backdrop != 1)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: math.max(
+                          310,
+                          MediaQuery.sizeOf(context).height * .65,
+                        ),
+                        child: Opacity(
+                          opacity:
+                              haze *
+                              (section == 0 && items.isEmpty
+                                  ? .88
+                                  : section == 0
+                                  ? .12
+                                  : .34),
+                          child: backdrop > 1
+                              ? DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: RadialGradient(
+                                      center: const Alignment(.5, -.46),
+                                      radius: .9,
+                                      colors: [
+                                        backdrop == 2
+                                            ? const Color(0xff8a5ac9)
+                                            : const Color(0xff2287ad),
+                                        Colors.transparent,
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              : motion && section == 0 && items.isEmpty && !keys
+                              ? const RepaintBoundary(child: Aurora())
+                              : Image.asset(art, fit: BoxFit.cover),
+                        ),
+                      ),
+                    RepaintBoundary(
+                      key: ValueKey(('content', section, archiveOpen)),
+                      child: switch (section) {
+                        0 => items.isEmpty ? landing() : conversation(),
+                        1 => activityPage(),
+                        2 => inspiration(),
+                        3 => tasks(),
+                        _ => libraryPage(),
+                      },
+                    ),
                     Positioned(
                       top: 0,
                       left: 0,
                       right: 0,
-                      height: voiceHeight,
-                      child: const Aurora(),
+                      key: ValueKey(("head", section)),
+                      height: insetTop - 6,
+                      child: const _EdgeGlass(top: true),
                     ),
-                    voiceView(),
+                    Positioned(top: 0, left: 0, right: 0, child: toolbar()),
                     Positioned(
-                      top: MediaQuery.paddingOf(context).top + 65,
                       left: 0,
                       right: 0,
-                      child: Center(
-                        child: pet(
-                          math.min(b.maxWidth * .61, b.maxHeight * .33),
-                        ),
+                      bottom: 0,
+                      key: ValueKey(("foot", section)),
+                      height: footer + (section == 0 ? editorHeight + 6 : 12),
+                      child: const _EdgeGlass(),
+                    ),
+                    Positioned(
+                      key: const ValueKey('persistent-composer'),
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (section == 0 &&
+                              items.isNotEmpty &&
+                              upwards &&
+                              b.maxHeight > chatEnd + 48)
+                            Center(
+                              key: const ValueKey('latest-control'),
+                              child: frost(
+                                IconButton(
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 36,
+                                    height: 36,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  tooltip: '回到最新消息',
+                                  onPressed: bottom,
+                                  icon: const Icon(
+                                    Icons.arrow_downward_rounded,
+                                    size: 19,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (section == 0 && museApproval != null)
+                            frost(
+                              TextButton.icon(
+                                onPressed: reviewMuse,
+                                icon: const Icon(Icons.shield_outlined),
+                                label: const Text('查看待审批的操作'),
+                              ),
+                            ),
+                          if (section == 0 &&
+                              isAgent &&
+                              bound &&
+                              (busy || run != null))
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: b.maxHeight * .39,
+                              ),
+                              child: SingleChildScrollView(child: taskBar()),
+                            ),
+                          if (section == 0)
+                            KeyedSubtree(
+                              key: const ValueKey('editor'),
+                              child:
+                                  NotificationListener<
+                                    SizeChangedLayoutNotification
+                                  >(
+                                    onNotification: (_) {
+                                      measureEditor();
+                                      return false;
+                                    },
+                                    child: SizeChangedLayoutNotifier(
+                                      child: RepaintBoundary(
+                                        key: editorKey,
+                                        child: compose(),
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                          SizedBox(
+                            height: footer,
+                            child: ClipRect(
+                              child: OverflowBox(
+                                alignment: Alignment.topCenter,
+                                minHeight: 56,
+                                maxHeight: 56,
+                                child: IgnorePointer(
+                                  ignoring: keys,
+                                  child: Opacity(
+                                    opacity: (footer / 56).clamp(0, 1),
+                                    child: dock(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 );
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(
-                    color: [
-                      ink,
-                      Colors.black,
-                      const Color(0xff0d0c19),
-                      const Color(0xff101722),
-                    ][backdrop],
-                  ),
-                  if (backdrop != 1)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: math.max(
-                        310,
-                        MediaQuery.sizeOf(context).height * .65,
-                      ),
-                      child: Opacity(
-                        opacity:
-                            haze *
-                            (section == 0 && items.isEmpty
-                                ? .88
-                                : section == 0
-                                ? .12
-                                : .34),
-                        child: backdrop > 1
-                            ? DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: RadialGradient(
-                                    center: const Alignment(.5, -.46),
-                                    radius: .9,
-                                    colors: [
-                                      backdrop == 2
-                                          ? const Color(0xff8a5ac9)
-                                          : const Color(0xff2287ad),
-                                      Colors.transparent,
-                                    ],
-                                  ),
-                                ),
-                              )
-                            : motion && section == 0 && items.isEmpty && !keys
-                            ? const RepaintBoundary(child: Aurora())
-                            : Image.asset(art, fit: BoxFit.cover),
-                      ),
-                    ),
-                  RepaintBoundary(
-                    key: ValueKey(('content', section, archiveOpen)),
-                    child: switch (section) {
-                      0 => items.isEmpty ? landing() : conversation(),
-                      1 => activityPage(),
-                      2 => inspiration(),
-                      3 => tasks(),
-                      _ => libraryPage(),
-                    },
-                  ),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    key: ValueKey(("head", section)),
-                    height: insetTop - 6,
-                    child: const _EdgeGlass(top: true),
-                  ),
-                  Positioned(top: 0, left: 0, right: 0, child: toolbar()),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    key: ValueKey(("foot", section)),
-                    height: footer + (section == 0 ? editorHeight + 6 : 12),
-                    child: const _EdgeGlass(),
-                  ),
-                  Positioned(
-                    key: const ValueKey('persistent-composer'),
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (section == 0 &&
-                            items.isNotEmpty &&
-                            upwards &&
-                            b.maxHeight > chatEnd + 48)
-                          Center(
-                            key: const ValueKey('latest-control'),
-                            child: frost(
-                              IconButton(
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 36,
-                                  height: 36,
-                                ),
-                                padding: EdgeInsets.zero,
-                                tooltip: '回到最新消息',
-                                onPressed: bottom,
-                                icon: const Icon(
-                                  Icons.arrow_downward_rounded,
-                                  size: 19,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (section == 0 && museApproval != null)
-                          frost(
-                            TextButton.icon(
-                              onPressed: reviewMuse,
-                              icon: const Icon(Icons.shield_outlined),
-                              label: const Text('查看待审批的操作'),
-                            ),
-                          ),
-                        if (section == 0 &&
-                            isAgent &&
-                            bound &&
-                            (busy || run != null))
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxHeight: b.maxHeight * .39,
-                            ),
-                            child: SingleChildScrollView(child: taskBar()),
-                          ),
-                        if (section == 0)
-                          KeyedSubtree(
-                            key: const ValueKey('editor'),
-                            child:
-                                NotificationListener<
-                                  SizeChangedLayoutNotification
-                                >(
-                                  onNotification: (_) {
-                                    measureEditor();
-                                    return false;
-                                  },
-                                  child: SizeChangedLayoutNotifier(
-                                    child: RepaintBoundary(
-                                      key: editorKey,
-                                      child: compose(),
-                                    ),
-                                  ),
-                                ),
-                          ),
-                        SizedBox(
-                          height: footer,
-                          child: ClipRect(
-                            child: OverflowBox(
-                              alignment: Alignment.topCenter,
-                              minHeight: 56,
-                              maxHeight: 56,
-                              child: IgnorePointer(
-                                ignoring: keys,
-                                child: Opacity(
-                                  opacity: (footer / 56).clamp(0, 1),
-                                  child: dock(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
+              },
+            ),
           ),
         ),
       ),

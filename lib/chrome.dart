@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-// Nested clips accumulate blur toward the safe area. Leave the content edge
+// Use a single bounded blur toward the safe area. Leave the content edge
 // transparent so the last line of text never hits a tinted rectangle.
 class _EdgeGlass extends StatelessWidget {
   final bool top;
@@ -10,15 +10,15 @@ class _EdgeGlass extends StatelessWidget {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        for (final (fraction, sigma) in const [(.80, 1.65), (.55, 6.0)])
+        if (!RenderBudget.saving(context))
           Align(
             alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
             child: FractionallySizedBox(
               widthFactor: 1,
-              heightFactor: fraction,
+              heightFactor: .60,
               child: ClipRect(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                  filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                   child: const SizedBox.expand(),
                 ),
               ),

@@ -27,3 +27,10 @@ assert 'PacaiHost()' in (ios/'MinisApp.swift').read_text()
 assert 'Pocket.chat' in (native/'PacaiBridge.m').read_text()
 assert 'vm.inputText +=' in (native/'NanoMuseChatCards.swift').read_text()
 print('Scoped storage, callback logging, URL schemes, Flutter bridge and draft checks passed.')
+assert plistlib.loads((ios/'Info.plist').read_bytes())['CADisableMinimumFrameDurationOnPhone']
+bridge=(native/'PacaiBridge.m').read_text()
+for event in ['NSProcessInfoPowerStateDidChangeNotification','NSProcessInfoThermalStateDidChangeNotification','nativeOpened','nativeClosed']:
+    assert event in bridge
+selection=(ios/'Agent/MessageList/MessageListInfrastructure.swift').read_text()
+assert 'maximumFramesPerSecond' in selection and 'link.targetTimestamp - link.timestamp' in selection
+print('ProMotion, thermal events and refresh-independent selection checks passed.')

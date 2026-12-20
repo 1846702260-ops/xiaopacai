@@ -20,7 +20,7 @@ cd "$ios"
 xcodebuild build -project Minis.xcodeproj -scheme Minis -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "$root/build/Native" \
   -skipPackagePluginValidation -skipMacroValidation \
-  MARKETING_VERSION=3.0.0 CURRENT_PROJECT_VERSION=10 \
+  MARKETING_VERSION=3.1.0 CURRENT_PROJECT_VERSION=11 \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= \
   2>&1 | tee "$root/build/native.log" | grep -E 'error:|BUILD |Compiling Pacai|Linking |fatal:|Resolve Package|failed|could not resolve' || {
     grep -E -i 'error:|failed|fatal:|could not resolve' "$root/build/native.log" | tail -60
@@ -39,5 +39,5 @@ cp LICENSE NOTICE "$app/OpenSource/"
 cp upstream/NOTICE "$app/OpenSource/nanoMuse-NOTICE"
 cp upstream/THIRD_PARTY_NOTICES.md "$app/OpenSource/"
 for f in "$app"/PlugIns/*.appex; do /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$f/Info.plist"; done
-(cd build/Full && zip -qry ../Pacai-v3.0.0.ipa Payload)
-python3 full/verify.py build/Pacai-v3.0.0.ipa
+(cd build/Full && zip -qry ../Pacai-v3.1.0.ipa Payload)
+python3 full/verify.py build/Pacai-v3.1.0.ipa

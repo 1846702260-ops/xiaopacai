@@ -25,6 +25,7 @@ struct PacaiHost: View {
 
     private func enter(_ name: String) {
         guard route == nil else { return }
+        NotificationCenter.default.post(name: Notification.Name("PacaiEnter"), object: nil)
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         if name.hasPrefix("draft:") {
             PacaiDraft.shared.text = String(name.dropFirst(6))

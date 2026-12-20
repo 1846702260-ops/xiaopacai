@@ -32,6 +32,11 @@
       (FlutterViewController *)self.window.rootViewController;
   channel = [FlutterMethodChannel methodChannelWithName:@"pocket"
                                         binaryMessenger:vc.binaryMessenger];
+  for (NSNotificationName name in @[NSProcessInfoPowerStateDidChangeNotification,
+                                    NSProcessInfoThermalStateDidChangeNotification,
+                                    UIApplicationDidBecomeActiveNotification]) {
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(powerChanged:) name:name object:nil];
+  }
   __weak AppDelegate *weakSelf = self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
@@ -261,6 +266,11 @@
   completion(nil);
 }
 
+- (void)powerChanged:(NSNotification *)notification {
+  NSProcessInfo *info = NSProcessInfo.processInfo;
+  [self emit:@"performance" value:@{@"lowPower": @(info.lowPowerModeEnabled),
+                                    @"thermal": @(info.thermalState)}];
+}
 - (void)emit:(NSString *)kind value:(id)value {
   dispatch_async(dispatch_get_main_queue(), ^{
     [self->channel invokeMethod:kind arguments:value];
@@ -625,6 +635,7 @@
   }
   NSString *a = p[@"action"];
   if ([a isEqual:@"load"]) {
+    [self powerChanged:nil];
     [self sendConfig];
   } else if ([a isEqual:@"save"] || [a isEqual:@"remove"] ||
              [a isEqual:@"activate"])

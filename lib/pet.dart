@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'scene.dart' show RenderBudget;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -35,11 +36,26 @@ class _SproutState extends State<Sprout> with TickerProviderStateMixin {
     value: 1,
   );
   Offset gaze = Offset.zero;
+  bool looping = false;
   void sync() {
-    if (widget.motion && !MediaQuery.disableAnimationsOf(context)) {
-      if (!time.isAnimating) time.repeat();
-    } else {
+    final allowed =
+        widget.motion &&
+        TickerMode.of(context) &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        !RenderBudget.saving(context);
+    final active = widget.listening || widget.speaking;
+    if (!allowed) {
       time.stop();
+      looping = false;
+    } else if (active && !looping) {
+      looping = true;
+      time.repeat();
+    } else if (!active && looping) {
+      looping = false;
+      time.stop();
+      time.value = 0;
+    } else if (!active && !time.isAnimating && time.value < .22) {
+      time.animateTo(.22, curve: Curves.easeOut);
     }
   }
 
@@ -103,7 +119,14 @@ class BuddyPaint extends CustomPainter {
   BuddyPaint(this.time, this.jump, this.gaze, this.mode)
     : super(repaint: Listenable.merge([time, jump]));
   @override
-  bool shouldRepaint(BuddyPaint old) => true;
+  bool shouldRepaint(BuddyPaint old) =>
+      old.gaze != gaze ||
+      old.mode.skin != mode.skin ||
+      old.mode.listening != mode.listening ||
+      old.mode.speaking != mode.speaking ||
+      old.mode.thinking != mode.thinking ||
+      old.time != time ||
+      old.jump != jump;
   @override
   void paint(Canvas c, Size s) {
     const pi = math.pi;

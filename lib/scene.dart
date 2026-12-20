@@ -46,6 +46,17 @@ Widget round(
   ),
 );
 
+class RenderBudget extends InheritedWidget {
+  final bool reduced;
+  const RenderBudget({super.key, required this.reduced, required super.child});
+  static bool saving(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RenderBudget>()?.reduced ??
+      false;
+  @override
+  bool updateShouldNotify(RenderBudget oldWidget) =>
+      reduced != oldWidget.reduced;
+}
+
 class Aurora extends StatefulWidget {
   const Aurora({super.key});
   @override
@@ -60,10 +71,12 @@ class _AuroraState extends State<Aurora> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.of(context) ||
+        RenderBudget.saving(context)) {
       anim.stop();
-    } else {
-      anim.repeat();
+    } else if (!anim.isAnimating && anim.value < .2) {
+      anim.animateTo(.2, curve: Curves.easeOut);
     }
   }
 
@@ -85,7 +98,7 @@ class _AuroraState extends State<Aurora> with SingleTickerProviderStateMixin {
               ? const Alignment(0, -.55)
               : const Alignment(0, -.36),
         ),
-        CustomPaint(painter: Fireflies(anim)),
+        RepaintBoundary(child: CustomPaint(painter: Fireflies(anim))),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -249,7 +262,19 @@ class _VoicePulseState extends State<VoicePulse>
   late final pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
-  )..repeat();
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.of(context) ||
+        MediaQuery.disableAnimationsOf(context) ||
+        RenderBudget.saving(context)) {
+      pulse.stop();
+    } else if (!pulse.isAnimating) {
+      pulse.repeat();
+    }
+  }
+
   @override
   void dispose() {
     pulse.dispose();

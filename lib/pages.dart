@@ -11,27 +11,30 @@ const symbols = [
 Widget frost(Widget child, {double radius = 30, bool editor = false}) =>
     ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: editor ? 1.2 : 19,
-          sigmaY: editor ? 1.2 : 19,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: editor ? Colors.white12 : const Color(0x36ffffff),
-              width: .8,
-            ),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: editor
-                  ? const [Color(0x84353539), Color(0x83232325)]
-                  : [const Color(0x80383a3c), const Color(0x73181a1d)],
-            ),
+      child: Builder(
+        builder: (context) => BackdropFilter(
+          enabled: !RenderBudget.saving(context),
+          filter: ImageFilter.blur(
+            sigmaX: editor ? 1.2 : 12,
+            sigmaY: editor ? 1.2 : 12,
           ),
-          child: child,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                color: editor ? Colors.white12 : const Color(0x36ffffff),
+                width: .8,
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: editor
+                    ? const [Color(0x84353539), Color(0x83232325)]
+                    : [const Color(0x80383a3c), const Color(0x73181a1d)],
+              ),
+            ),
+            child: child,
+          ),
         ),
       ),
     );
@@ -1297,6 +1300,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v3.0.0', style: style(12, muted))),
+          Center(child: Text('小趴菜   v3.1.0', style: style(12, muted))),
         ]);
 }

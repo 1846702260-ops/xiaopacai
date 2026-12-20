@@ -119,6 +119,7 @@ bridge = bridge.replace('- (OSStatus)save:(NSDictionary *)entry;','''@property(n
 - (void)disconnect;
 - (OSStatus)save:(NSDictionary *)entry;''')
 bridge = bridge[:bridge.index('- (BOOL)application:')]+'''- (void)connect:(FlutterViewController *)vc {
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(entered:) name:@"PacaiEnter" object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(returned:) name:@"PacaiReturn" object:nil];
   '''+bridge[bridge.index('channel = [FlutterMethodChannel'):]
 bridge = bridge.replace('if ([call.method isEqual:@"recents"]) {','''if ([call.method isEqual:@"openNative"]) {
@@ -141,8 +142,35 @@ bridge = bridge.replace('return [super application:app didFinishLaunchingWithOpt
   [speaker stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
   self.openNative = nil;
 }
+- (void)entered:(NSNotification *)note {
+  [channel invokeMethod:@"nativeOpened" arguments:nil];
+}
 - (void)returned:(NSNotification *)note {
   [channel invokeMethod:@"nativeClosed" arguments:nil];
 ''').replace('.window.rootViewController','.controller')
 assert 'GeneratedPluginRegistrant' not in bridge and 'UIApplication *)app' not in bridge
 (native/'PacaiBridge.m').write_text(bridge+'\n'+(overlay/'Bridge.m').read_text())
+
+# Only request peak refresh during direct manipulation. Do not run an idle link.
+selection = 'Agent/MessageList/MessageListInfrastructure.swift'
+change(selection, 'selector: #selector(stepSelectionAutoScroll))', '''selector: #selector(stepSelectionAutoScroll(_:)))
+            let power = ProcessInfo.processInfo
+            let saving = power.isLowPowerModeEnabled || power.thermalState != .nominal
+            let peak = Float(min(saving ? 60 : 120, window?.screen.maximumFramesPerSecond ?? 60))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, peak), maximum: peak, preferred: peak)''')
+change(selection, 'private func stepSelectionAutoScroll() {', 'private func stepSelectionAutoScroll(_ link: CADisplayLink) {')
+change(selection, 'let proposed = contentOffset.y + dir * Self.selectionAutoScrollStep',
+       '''// Preserve the old 60 Hz velocity on both ProMotion and throttled devices.
+        let frames = CGFloat(min(1.0 / 20.0, max(0, link.targetTimestamp - link.timestamp)) * 60)
+        let proposed = contentOffset.y + dir * Self.selectionAutoScrollStep * frames''')
+change(selection, 'tracks the 60Hz drag', 'tracks the drag')
+# Streaming Markdown arrives fully visible under thermal or battery pressure.
+fade = 'Views/Chat/TextFadeAnimator.swift'
+change(fade,'let storageLen = targetStorage.length','''let process = ProcessInfo.processInfo
+        if process.isLowPowerModeEnabled || process.thermalState != .nominal {
+            if !words.isEmpty { cancelAll() }
+            return
+        }
+        let storageLen = targetStorage.length''')
+for view in ['Views/Chat/Voice/InlineVoiceInputView.swift', 'Views/Chat/Voice/SpeechPlayerControl.swift', 'Views/ContentView.swift']:
+    change(view,'TimelineView(.animation) {','TimelineView(.animation(minimumInterval: 1.0 / 30.0)) {')

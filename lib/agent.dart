@@ -81,7 +81,8 @@ extension AgentActions on _StudioState {
         switch (kind) {
           case 'message.delta':
             partial += data['delta']?.toString() ?? '';
-            if (!upwards) bottom();
+            showDelta();
+            return false;
           case 'tool.started':
           case 'tool.completed':
             if (!progress) break;

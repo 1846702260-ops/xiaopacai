@@ -14,7 +14,7 @@ with ZipFile(sys.argv[1]) as z:
     print({k: info.get(k) for k in ['CFBundleIdentifier','CFBundleDisplayName','CFBundleShortVersionString','CFBundleVersion','MinimumOSVersion']})
     assert info['CFBundleIdentifier']=='com.xiaopacai.pocket'
     assert info['CFBundleDisplayName']=='小趴菜'
-    assert info['CFBundleShortVersionString']=='3.0.0' and info['CFBundleVersion']=='10'
+    assert info['CFBundleShortVersionString']=='3.1.0' and info['CFBundleVersion']=='11'
     assert info['CADisableMinimumFrameDurationOnPhone']
     assert not any('embedded.mobileprovision' in n for n in names)
     exts=[n[len(base):-len('Info.plist')] for n in names if n.startswith(base+'PlugIns/') and n.endswith('.appex/Info.plist')]

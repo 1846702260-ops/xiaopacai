@@ -566,6 +566,21 @@ extension Pages on _StudioState {
         children: [
           SelectableText(item['text'], style: style(16)),
           gap,
+          if (fullEdition)
+            ListTile(
+              leading: Icon(Icons.auto_awesome_outlined, color: lime),
+              title: Text(store == todos ? '用智能对话规划目标' : '带入智能对话'),
+              subtitle: const Text('仅填入文字草稿，确认后再发送'),
+              onTap: () {
+                Navigator.pop(c);
+                final text = item['text'];
+                launchNative(
+                  store == todos
+                      ? 'draft:请帮我把这条待办规划成可追踪的目标。\n$text'
+                      : 'draft:$text',
+                );
+              },
+            ),
           ListTile(
             leading: const Icon(Icons.chat_outlined),
             title: const Text('带入聊天草稿'),
@@ -653,6 +668,12 @@ extension Pages on _StudioState {
                 notice('已复制');
               },
             ),
+            if (fullEdition && text.trim().isNotEmpty)
+              (
+                '带入智能对话',
+                Icons.auto_awesome_outlined,
+                () => launchNative('draft:$text'),
+              ),
             ('分享', Icons.ios_share, () => shareText(text)),
           ])
             ListTile(

@@ -40,7 +40,7 @@ struct PacaiHost: View {
 struct PacaiTool: Identifiable { let id: String }
 
 /// One persistent shell owns the five sections and the two chat transports.
-/// Only display preferences and local conversation labels cross this boundary.
+/// Share display preferences, drawer titles and the three visible tasks in memory.
 @MainActor
 final class PacaiFlow: ObservableObject {
     static let shared = PacaiFlow()
@@ -55,6 +55,11 @@ final class PacaiFlow: ObservableObject {
     @Published var diameter: CGFloat = 66
     @Published var showPet = true
     @Published var pending = false
+    @Published var theme = 0
+    @Published var haze = 1.0
+    struct TaskRow: Equatable { let index: Int; let title: String }
+    @Published var tasks: [TaskRow] = []
+    @Published var remaining = 0
     private var skin = -1
     private var color = 0
     private var local = Set<String>(["chat"])
@@ -90,6 +95,16 @@ final class PacaiFlow: ObservableObject {
                   let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
             if let text = state["name"] as? String, nickname != text { nickname = text }
             if let list = state["titles"] as? [String], list != titles { titles = list }
+            if let value = state["background"] as? Int, theme != value { theme = value }
+            if let value = state["haze"] as? Double, haze != value { haze = value }
+            if let value = state["remaining"] as? Int, remaining != value { remaining = value }
+            if let rows = state["tasks"] as? [[String: Any]] {
+                let next = rows.compactMap { row -> TaskRow? in
+                    guard let index = row["index"] as? Int, let title = row["title"] as? String else { return nil }
+                    return TaskRow(index: index, title: title)
+                }
+                if tasks != next { tasks = next }
+            }
             if let value = state["pet"] as? Bool, value != showPet { showPet = value }
             if let value = state["busy"] as? Bool, value != pending { pending = value }
             if let value = state["size"] as? NSNumber {
@@ -191,5 +206,63 @@ private struct PacaiDetail: View {
             FileBrowserView(rootPath: root, initialPath: root.appendingPathComponent("var/minis"), rootLabel: "/")
         default: Text("此功能暂不可用")
         }
+    }
+}
+
+/// Match the Pocket background with a static, clipped image. No second animation loop.
+struct PacaiCanvas: View {
+    @ObservedObject private var flow = PacaiFlow.shared
+    private static let aurora = UIImage(contentsOfFile: Bundle.main.bundlePath + "/Frameworks/App.framework/flutter_assets/assets/aurora.png")
+
+    var body: some View {
+        GeometryReader { bounds in
+            ZStack(alignment: .top) {
+                Color(red: 9/255.0, green: 14/255.0, blue: 16/255.0)
+                if flow.theme == 0, let art = Self.aurora {
+                    Image(uiImage: art).resizable().scaledToFill()
+                        .frame(width: bounds.size.width, height: bounds.size.height * 0.65)
+                        .clipped()
+                        .mask(LinearGradient(colors: [.white, .white, .clear], startPoint: .top, endPoint: .bottom))
+                        .opacity(flow.haze * 0.32)
+                } else if flow.theme == 1 {
+                    Color.black
+                } else {
+                    RadialGradient(colors: [flow.theme == 2 ? Color.purple : Color.cyan, .clear],
+                                   center: UnitPoint(x: 0.75, y: 0.15), startRadius: 0, endRadius: bounds.size.width)
+                        .opacity(flow.haze * 0.26)
+                }
+            }
+        }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+struct PacaiTasks: View {
+    @ObservedObject private var flow = PacaiFlow.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { flow.receive("local:goals") } label: {
+                HStack {
+                    Label("我的待办", systemImage: "checklist").font(.headline)
+                    Spacer()
+                    Text("\(flow.remaining)").monospacedDigit()
+                    Image(systemName: "chevron.right").font(.caption)
+                }.frame(minHeight: 40)
+            }
+            ForEach(flow.tasks, id: \.index) { task in
+                Button {
+                    flow.publish("done:\(task.index):\(task.title)")
+                } label: {
+                    HStack {
+                        Image(systemName: "circle").foregroundStyle(flow.accent)
+                        Text(task.title).lineLimit(2).multilineTextAlignment(.leading)
+                        Spacer()
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("标记为完成")
+            }
+        }.padding(.horizontal, 14).padding(.vertical, 6)
+            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 20))
     }
 }

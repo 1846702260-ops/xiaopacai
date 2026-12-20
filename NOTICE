@@ -1,8 +1,8 @@
-小趴菜 Full 3.1.0 · 2026-12-19
+小趴菜 Full 4.0.0 · 2026-12-20
 This combined edition is distributed under GNU GPL v3 or later, without warranty.
-Corresponding source and build instructions: https://github.com/1846702260-ops/xiaopacai/tree/v3.1.0
+Corresponding source and build instructions: https://github.com/1846702260-ops/xiaopacai/tree/v4.0.0
 Based on nanoMuse (C) 2026 nanoMuse contributors and OpenMinis (C) OpenMinis authors.
 Upstream: https://github.com/nano-muse/nanoMuse/tree/b5fe247f916ec0779dd750a808b393ad785a9240
 Changes include Flutter UI and Hermes integration, local navigation, self-sign storage fallback,
-URL and app identifiers, branding and logging. See full/prepare.py and full/PacaiHost.swift.
+URL and app identifiers, branding and logging. See full/prepare.py, full/fuse.py and full/PacaiHost.swift.
 Upstream notices and individual third-party licenses continue to apply.

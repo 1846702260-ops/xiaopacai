@@ -101,7 +101,8 @@ void main() {
 
     final field = find.byKey(const ValueKey('chat-field'));
     if (fullEdition) {
-      await press(find.text('本机工作台').first);
+      await press(find.byTooltip('更多操作'));
+      await press(find.text('全部工具').first);
       await snap('Native');
       await t.enterText(find.byType(TextField).last, '终端');
       await t.pump();

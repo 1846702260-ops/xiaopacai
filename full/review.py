@@ -39,3 +39,9 @@ for event in ['NSProcessInfoPowerStateDidChangeNotification','NSProcessInfoTherm
 selection=(ios/'Agent/MessageList/MessageListInfrastructure.swift').read_text()
 assert 'maximumFramesPerSecond' in selection and 'link.targetTimestamp - link.timestamp' in selection
 print('ProMotion, thermal events and refresh-independent selection checks passed.')
+assert 'PacaiTasks()' in (native/'NanoMuseGoals.swift').read_text()
+assert sum((native/file).read_text().count('.background(PacaiCanvas())') for file in ['NanoMuseGoals.swift','NanoMuseRooms.swift','NanoMuseFeed.swift']) == 4
+assert 'NanoMuseSlotPickerView(slot: .chat' in host
+assert 'flow.titles' in shell and 'flow.receive("local:history:' in shell
+assert 'PacaiFlow.shared' in (native/'NanoMuseChrome.swift').read_text()
+print('Shared drawer, goal tasks, model picker, header and four room backgrounds checked.')

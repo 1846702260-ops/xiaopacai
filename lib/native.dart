@@ -90,6 +90,14 @@ extension LocalMuse on _StudioState {
     sentBusy = busy;
     final state = jsonEncode({
       'name': petName,
+      'background': backdrop,
+      'haze': haze,
+      'remaining': todos.where((row) => row['done'] != true).length,
+      'tasks': todos.indexed
+          .where((pair) => pair.$2['done'] != true)
+          .take(3)
+          .map((pair) => {'index': pair.$1, 'title': taskLabel(pair.$2)})
+          .toList(),
       'skin': skin,
       'size': petSize,
       'pet': showPet,
@@ -113,6 +121,9 @@ extension LocalMuse on _StudioState {
     return value.isEmpty ? '图片对话' : value.characters.take(44).toString();
   }
 
+  String taskLabel(dynamic row) =>
+      row['text'].toString().characters.take(100).toString();
+
   void handleRoom(dynamic data) {
     final index = nativeRooms.indexOf(data['room']);
     if (index < 0) return;
@@ -123,13 +134,24 @@ extension LocalMuse on _StudioState {
     }
     agentModel = data['model'] ?? '';
     nativeActive = data['visible'] != true;
+    final command = data['command'] as String? ?? '';
+    if (command.startsWith('done:')) {
+      final n = int.tryParse(command.split(':')[1]);
+      if (n != null &&
+          n >= 0 &&
+          n < todos.length &&
+          command == 'done:$n:${taskLabel(todos[n])}' &&
+          todos[n]['done'] != true) {
+        todos[n]['done'] = true;
+        persist();
+      }
+    }
     if (nativeActive) {
       composerFocus.unfocus();
       if (recording) stopMic();
       if (speaking >= 0) stopSound();
       return;
     }
-    final command = data['command'] as String? ?? '';
     if (section != index || command == 'top') jump(index, fromHost: true);
     if (command == 'settings') settings();
     if (command == 'spaces') manageSpaces();

@@ -146,3 +146,17 @@ def integrate(ios, change):
                 }.buttonStyle(.plain).accessibilityLabel("切换到本地内容")
                 Spacer(minLength: 0)
                 trailing()''')
+    # Share the theme and surface Pocket tasks in the live goal list.
+    for file, color, count in [('NanoMuseFeed', 'NanoMuseTones.canvas', 1),
+                               ('NanoMuseGoals', 'ChatColors.background', 1),
+                               ('NanoMuseRooms', 'ChatColors.background', 2)]:
+        change(f'NanoMuse/{file}.swift', f'.background({color}.ignoresSafeArea())',
+               '.background(PacaiCanvas())', count)
+    change('NanoMuse/NanoMuseGoals.swift','                    trackingSection\n',
+           '                    PacaiTasks()\n                    trackingSection\n')
+    change('NanoMuse/NanoMuseRooms.swift','.listRowBackground(ChatColors.background)',
+           '.listRowBackground(Color.clear)')
+    change(chrome, '                .fill(NanoMuseTones.surface)\n',
+           '                .fill(.thinMaterial)\n')
+    change(chrome, '        .background(NanoMuseTones.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))',
+           '        .background(.thinMaterial, in: Capsule())')

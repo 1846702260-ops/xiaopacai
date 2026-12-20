@@ -1,10 +1,21 @@
-# 小趴菜 v2.5.0 · Hermes Agent 与 nanoMuse for iPhone
+# 小趴菜 v3.0.0 · iPhone 完整版
 
-[下载小趴菜_v2.5.0.ipa](https://github.com/1846702260-ops/xiaopacai/raw/refs/heads/main/%E5%B0%8F%E8%B6%B4%E8%8F%9C_v2.5.0.ipa) · [SHA-256](SHA256SUMS) · [macOS 构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/ios.yml)
+[下载未签名 IPA](https://github.com/1846702260-ops/xiaopacai/releases/download/v3.0.0/Pacai-v3.0.0.ipa) · [SHA-256](SHA256SUMS) · [完整构建](https://github.com/1846702260-ops/xiaopacai/actions/workflows/full.yml) · [旧版 v2.5.0](https://github.com/1846702260-ops/xiaopacai/releases/tag/v2.5.0)
 
-Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证书与描述文件签名，确保签名工具同时处理 App.framework 和 Flutter.framework。升级建议保持原签名团队和包名。旧版通用模型配置可继续使用，点宠物下方的名字即可管理多个连接。
+适用于 iOS 16 及以上的 arm64 设备。以 [nanoMuse iOS 1.0.12 源码](https://github.com/nano-muse/nanoMuse/tree/b5fe247f916ec0779dd750a808b393ad785a9240/android/src/ios) 为应用工程，嵌入 Flutter 3.32.8 的小趴菜界面。内置原生智能体、iSH、Alpine 文件系统、FFmpeg、语音活动检测和三个系统扩展。没有内置大语言模型权重。原生聊天需要配置模型服务商或登录可用账户，可独立于 Python 服务使用。
 
-<p><img src="docs/Scroll.png" alt="滚动中的聊天与五键底栏" width="31%"> <img src="docs/Editor.png" alt="多行草稿" width="31%"> <img src="docs/Actions.png" alt="右上角菜单" width="31%"></p>
+<p><img src="docs/Scroll.png" width="31%" alt="滚动中的聊天"> <img src="docs/Native.png" width="31%" alt="本机工作台"> <img src="docs/Actions.png" width="31%" alt="更多操作"></p>
+
+## 第一次使用
+
+1. 首页、抽屉和右上角「···」都有「本机工作台」。先打开「模型服务商」添加自己的连接，再到「模型分配」选择模型，点「原生主聊天」。首次启动按上游引导完成设置。左上角「小趴菜」返回 Flutter。
+2. 本机工作台可搜索 35 个入口。动态、点子、目标、资源库页顶部分别提供原生快捷入口。可查看本机长期记忆、技能、定时任务、编程智能体、设备、终端、文件、权限、网络和备份。部分功能需要在线账号、外部设备或相应系统授权。
+3. Flutter 聊天继续支持 Hermes、通用接口及 nanoMuse 远程服务。原生与 Flutter 的会话、模型密钥、形象和偏好各自保存。聊天输入文字后可点「··· → 带入草稿文字」，在原生聊天确认填入或追加。仅传递文字，不会自动发送。回到小趴菜后原草稿仍在。
+4. 原生 Linux 环境使用应用沙盒，首次初始化会额外占用存储空间。请只授权可信的工具，留意文件共享、设备连接和模型调用涉及的数据与费用。
+
+## 自签注意事项
+
+安装前备份旧版数据。保持原签名团队和包名 com.xiaopacai.pocket 才有机会继续读取旧版沙盒和钥匙串。使用能处理所有内嵌 framework、动态库与扩展的签名工具，分别签名 ShareExtension、FileProvider、AgentWidget 和主程序。应用与扩展需要匹配各自的描述文件。共享容器标识为 group.com.xiaopacai.pocket。没有 App Groups 时原生聊天目录回退到应用内，跨进程共享、文件提供器和小组件可能不可用。CloudKit、健康、家庭、NFC、后台任务等受证书、账号与系统权限限制。普通自签不能保证这些授权。不要直接照搬上游签名。
 
 ## 聊天快捷操作
 
@@ -14,7 +25,7 @@ Flutter 3.32.8，支持 iOS 16 及以上的 iPhone。下载后使用自己的证
 
 <p><img src="docs/Drawer.png" width="31%" alt="推移抽屉"> <img src="docs/Attachments.png" width="31%" alt="附件面板"> <img src="docs/QuickModels.png" width="31%" alt="模型切换"></p>
 
-## nanoMuse 工作台
+## 可选的 nanoMuse 远程服务
 
 小趴菜通过 HTTPS 复用 [nanoMuse 1.0.11 官方运行时](https://github.com/nano-muse/nanoMuse/tree/85b5b789224bc308ec37446fdecffdcc2afab07e)（GPL-3.0-or-later）。服务端独立部署，Flutter 客户端通过 App API 与它通信。IPA 中不包含 Python 运行时。
 
@@ -31,7 +42,7 @@ bash runtime/serve.sh
 开发者可在已安装 Flutter 的环境下运行 `bash runtime/serve.sh check`。此命令在临时目录启动实际 nanoMuse 服务和本地模拟模型，运行 Dart 客户端收发、会话改名、记忆与目标检查，退出后删除临时数据。它不会使用日常对话或真实模型密钥。
 
 1. 参阅[自托管文档](https://github.com/nano-muse/nanoMuse/blob/85b5b789224bc308ec37446fdecffdcc2afab07e/docs/self-hosting.md)，部署 app 服务，配置模型和 NANOMUSE_SERVER_TOKEN，使用受信任证书的 HTTPS 反向代理。只连接你信任的服务器。
-2. 点抽屉「nanoMuse」，输入服务根地址（例如 https://muse.example.com ）和服务令牌。不要把令牌放在网址中。测试会读取会话列表。保存后令牌留在 iOS 钥匙串。使用已有连接时，在叠层按钮切换即可。
+2. 点抽屉「nanoMuse 远程服务」，输入服务根地址（例如 https://muse.example.com ）和服务令牌。不要把令牌放在网址中。测试会读取会话列表。保存后令牌留在 iOS 钥匙串。使用已有连接时，在叠层按钮切换即可。
 3. 在聊天页发消息会创建独立旁聊。要延续已有主聊天，请在「工作台 → 远程会话」打开目标会话。支持图片上传、查看处理状态、一次性审批与停止。离开页面后服务端可能继续运行，重新打开远程会话即可刷新最近 100 条事件。远端历史中未缓存的附件显示占位文字。
 4. 从动态、点子和目标进入相应服务端列表。在工作台管理长期记忆和目标、创建每日 08:00 提醒（服务端时区）、查看技能和文件路径、将点子或技能带入聊天。使用服务时，消息、附件和需要保存的资料会发送至所选运行时。抽屉空间只在本机归类对话，删除空间保留原对话。
 
@@ -47,7 +58,7 @@ bash runtime/serve.sh
 - 目标 · 管理本地待办，查看 Hermes 执行记录。本地待办不会自动发送给代理。
 - 资源库 · 管理会话、收藏、笔记和聊天图片。可导入不超过 64 KB 的 UTF-8 文本文件，支持 TXT、Markdown、CSV 和 JSON。通过聊天「＋」导入时会填入草稿，发送前请检查是否包含隐私信息。
 
-<p><img src="docs/Home.png" width="31%" alt="首页"> <img src="docs/Feed.png" width="31%" alt="动态"> <img src="docs/Ideas.png" width="31%" alt="点子"></p>
+<p><img src="docs/Scroll.png" width="31%" alt="滚动中的聊天"> <img src="docs/Feed.png" width="31%" alt="动态"> <img src="docs/Ideas.png" width="31%" alt="点子"></p>
 <p><img src="docs/Tasks.png" width="31%" alt="目标"> <img src="docs/More.png" width="31%" alt="资源库"> <img src="docs/Chat.png" width="31%" alt="聊天"></p>
 
 ## 主题与宠物
@@ -91,21 +102,27 @@ bash runtime/serve.sh
 
 ## 构建和验证
 
-在装有 Flutter 和 Xcode 的 Mac 上运行以下命令。iOS 原生桥接位于 `ios/Runner/AppDelegate.m`，Flutter 交互和 Dart 网络层位于 `lib/`。
+完整版使用 [full.yml](.github/workflows/full.yml) 在 macOS 26 上构建。入口脚本为 [full/build.sh](full/build.sh)。在全新检出目录下准备 Xcode、Flutter 3.32.8、Go 1.25 和工作流所列 Homebrew 依赖后执行以下命令。脚本只修改 upstream 里的临时检出，重新构建时请使用新的临时检出。根目录 build.sh 仅能编译旧版独立 Flutter 客户端。
 
 ```sh
+git clone --no-checkout https://github.com/nano-muse/nanoMuse.git upstream
+git -C upstream checkout --detach b5fe247f916ec0779dd750a808b393ad785a9240
+git -C upstream submodule update --init --recursive -- android/deps/ish
+(cd upstream/android && ./deps/build_lame.sh && ./deps/build_ffmpeg.sh && ./deps/build_ish.sh && ./deps/prepare_alpine_rootfs.sh && ./deps/build_rclone_ios.sh)
 flutter pub get
 flutter analyze
-flutter test
-bash build.sh
+flutter test --dart-define=PACAI_FULL=true
+bash full/checks.sh
+bash full/build.sh
+python3 full/verify.py build/Pacai-v3.0.0.ipa
 ```
 
-本地构建产物为 `build/Pacai.ipa`。在仓库根目录运行 `python3 test/package.py` 可验证仓库成品的哈希、版本、CPU 架构、Flutter 引擎和场景资源。
+组合应用按 [GPL-3.0-or-later](LICENSE) 发布，见 [NOTICE](NOTICE)。完整修改包括 lib、ios/Runner/AppDelegate.m、full 及工作流。上游完整代码由上述固定提交和 iSH 子模块提供。Flutter 和第三方库保留各自许可。默认不使用 Apple 分发证书。组件测试截图由 Flutter 测试渲染，不能验证真机帧率、原生授权或自签后的行为。
 
 **协议联调** 使用 [Hermes 上游 050b618](https://github.com/NousResearch/hermes-agent/tree/050b618bfbc732d0c5c8ad3994a3bd121758d752)。在安装了这个版本的 Hermes 与 aiohttp 的 Python 环境中执行 `python tool/hermes_fixture.py`，需要 PATH 中包含 Dart。测试在回环地址启动上游 API Server，用模拟代理代替模型与工具执行，验证能力发现、两轮会话、工具事件、增量回复、拒绝审批、追加指令和停止请求。未接入个人网关，真机自签、系统权限、语音及真实模型执行仍需实测。
 
 
-**iPhone 模拟器**　[交互检查](https://github.com/1846702260-ops/xiaopacai/actions/workflows/simulator.yml) 使用单独的测试入口，点按聊天编辑器后等待四秒，检查系统键盘高度与焦点，并用测试值验证钥匙串。发布包只使用 lib/main.dart 入口。
+**iPhone 模拟器**　[交互检查](https://github.com/1846702260-ops/xiaopacai/actions/workflows/simulator.yml) 使用单独的测试入口，点按聊天编辑器后等待四秒，检查系统键盘高度与焦点，并用测试值验证钥匙串。此检查仅适用于独立 Flutter 壳。完整版依赖 arm64 真机库。
 
 
 **nanoMuse 协议联调**　在安装了上述 nanoMuse 版本及其依赖的独立 Python 环境中运行 `python tool/nanomuse_fixture.py`，并将 Dart 加入 PATH。测试仅在本机临时端口启动官方运行时，使用临时目录、随机令牌和 MockLLM，验证会话、纯图片、目标、记忆、提醒和列表端点。

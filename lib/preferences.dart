@@ -43,7 +43,7 @@ extension Preferences on _StudioState {
             return ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(avatar ? '自定义形象' : '自定义壁纸'),
-              subtitle: const Text('从聊天图片选择'),
+              subtitle: const Text('从相册或聊天图片选择'),
               trailing: const Icon(Icons.photo_outlined),
               onTap: () => sheet(
                 '选择图片',
@@ -51,6 +51,27 @@ extension Preferences on _StudioState {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
+                    IconButton(
+                      tooltip: '从相册上传',
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      onPressed: () async {
+                        final data = await _StudioState.platform
+                            .invokeMethod<String>('artwork');
+                        if (data == null ||
+                            !sheetContext.mounted ||
+                            !ctx.mounted)
+                          return;
+                        set(() {
+                          if (avatar) {
+                            portrait = data;
+                          } else {
+                            wallpaper = data;
+                          }
+                        });
+                        persist();
+                        Navigator.pop(sheetContext);
+                      },
+                    ),
                     for (final image in ['', ...sources])
                       InkWell(
                         onTap: () {
@@ -151,6 +172,38 @@ extension Preferences on _StudioState {
               ],
               group('外观主题', [
                 artwork(false),
+                Text('边缘磨砂 · ${edgeSigma.round()}'),
+                Slider(
+                  value: edgeSigma,
+                  max: 14,
+                  divisions: 14,
+                  onChanged: (v) => set(() => edgeSigma = v),
+                ),
+                Text('气泡圆角 · ${bubbleRadius.round()}'),
+                Slider(
+                  value: bubbleRadius,
+                  min: 6,
+                  max: 30,
+                  onChanged: (v) => set(() => bubbleRadius = v),
+                ),
+                Wrap(
+                  children: [
+                    for (final (i, t) in themes.indexed)
+                      InputChip(
+                        avatar: CircleAvatar(
+                          backgroundColor: Color(t['color']),
+                        ),
+                        label: Text('方案 ${i + 1}'),
+                        onPressed: () => set(() => applyTheme(t)),
+                        onDeleted: () => set(() => themes.removeAt(i)),
+                      ),
+                    if (themes.length < 6)
+                      ActionChip(
+                        label: const Text('保存当前主题'),
+                        onPressed: () => set(() => themes.add(themeSnapshot())),
+                      ),
+                  ],
+                ),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -292,6 +345,56 @@ extension Preferences on _StudioState {
                 ),
                 field('角色与回复偏好', persona, (v) => persona = v),
                 field('共享记忆 · 随聊天发给当前兼容模型', memory, (v) => memory = v),
+              ]),
+              group('主动陪伴', [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('每日问候'),
+                  subtitle: Text(
+                    daily < 0
+                        ? '已关闭 · 本机定时提醒'
+                        : '每天 ${TimeOfDay(hour: daily ~/ 60, minute: daily % 60).format(ctx)} · 本机提醒',
+                  ),
+                  trailing: daily < 0
+                      ? const Icon(Icons.add_alarm)
+                      : IconButton(
+                          icon: const Icon(Icons.notifications_off_outlined),
+                          tooltip: '关闭问候',
+                          onPressed: () async {
+                            await _StudioState.platform.invokeMethod(
+                              'daily',
+                              -1,
+                            );
+                            if (ctx.mounted) {
+                              set(() => daily = -1);
+                              persist();
+                            }
+                          },
+                        ),
+                  onTap: () async {
+                    final chosen = await showTimePicker(
+                      context: ctx,
+                      initialTime: daily < 0
+                          ? const TimeOfDay(hour: 9, minute: 0)
+                          : TimeOfDay(hour: daily ~/ 60, minute: daily % 60),
+                    );
+                    if (chosen == null || !ctx.mounted) return;
+                    final value = chosen.hour * 60 + chosen.minute;
+                    final ok = await _StudioState.platform.invokeMethod<bool>(
+                      'daily',
+                      value,
+                    );
+                    if (!ctx.mounted) return;
+                    if (ok == true) {
+                      set(() => daily = value);
+                      persist();
+                    } else {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(content: Text('请在系统设置中允许通知')),
+                      );
+                    }
+                  },
+                ),
               ]),
               group('语音与任务', [
                 toggle('流式输出', Icons.stream, stream, (v) => stream = v),

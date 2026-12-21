@@ -446,7 +446,9 @@ extension Pages on _StudioState {
         ),
         if (history.isNotEmpty) ...[
           heading('最近聊天', '全部', () => jump(1)),
-          for (final chat in history.take(3)) chatRow(chat),
+          for (final chat
+              in history.where((c) => c["archived"] != true).take(3))
+            chatRow(chat),
         ],
       ],
     );
@@ -626,6 +628,21 @@ extension Pages on _StudioState {
                 notice('已收藏到资料');
               },
             ),
+            if (text.trim().isNotEmpty)
+              (
+                '加入共享记忆',
+                Icons.psychology_outlined,
+                () async {
+                  if (await confirm('加入共享记忆？之后会随聊天发送给所选兼容模型。')) {
+                    memory = [
+                      memory,
+                      text,
+                    ].where((s) => s.isNotEmpty).join('\n');
+                    persist();
+                    notice('已记住，可在设置中修改');
+                  }
+                },
+              ),
             (
               '创建待办',
               Icons.check_box_outlined,

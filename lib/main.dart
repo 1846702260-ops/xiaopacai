@@ -298,7 +298,48 @@ class _StudioState extends State<Studio>
   Map identities = {};
   String wallpaper = '', portrait = '', memory = '';
   PetMood mood = PetMood.neutral;
-  int direction = 1;
+  int direction = 0;
+  int daily = -1;
+  bool archived = false;
+  List themes = [];
+  double edgeSigma = 5, bubbleRadius = 22;
+  bool guided = false;
+  Map<String, dynamic> themeSnapshot() => {
+    'color': lime.toARGB32(),
+    'bg': backdrop,
+    'font': font,
+    'haze': haze,
+    'edgeSigma': edgeSigma,
+    'radius': bubbleRadius,
+    'motion': motion,
+    'wallpaper': wallpaper,
+  };
+  void applyTheme(Map t) {
+    accent.value = Color(t['color']);
+    backdrop = t['bg'];
+    font = t['font'];
+    haze = t['haze'];
+    edgeSigma = t['edgeSigma'];
+    bubbleRadius = t['radius'];
+    motion = t['motion'];
+    wallpaper = t['wallpaper'];
+  }
+
+  void mainChat() {
+    final root = history
+        .where(
+          (c) =>
+              c['main'] == true &&
+              c['museProfile'] == (isMuse ? config['id'] : null),
+        )
+        .firstOrNull;
+    if (root == current) {
+      jump(0);
+      return;
+    }
+    open(root ?? <String, dynamic>{'items': [], 'main': true});
+  }
+
   void changeSkin(int next) {
     identities['$skin'] = {
       'name': petName,
@@ -451,6 +492,46 @@ class _StudioState extends State<Studio>
       case 'history':
         final data = jsonDecode(v);
         history = data['history'] ?? [];
+        daily = data['daily'] ?? -1;
+        themes = data['themes'] ?? [];
+        edgeSigma = (data['edgeSigma'] ?? 5).toDouble();
+        bubbleRadius = (data['radius'] ?? 22).toDouble();
+        guided = data['guided'] ?? data.isNotEmpty;
+        if (!guided && !const bool.fromEnvironment('CI_SIMULATOR')) {
+          guided = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+            sheet(
+              '欢迎来到小趴菜',
+              (c) => Column(
+                children: [
+                  pet(88),
+                  gap,
+                  Text('先选一个搭档，再连接你的模型。', style: style(17)),
+                  gap,
+                  Text(
+                    '聊天记录保存在本机。发送消息时，内容和附件将交给你选择的服务商。',
+                    style: style(14, muted),
+                  ),
+                  gap,
+                  FilledButton(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      settings();
+                    },
+                    child: const Text('设置搭档与模型'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(c),
+                    child: const Text('先逛逛'),
+                  ),
+                ],
+              ),
+            ).whenComplete(() {
+              if (mounted) persist();
+            });
+          });
+        }
         spaces = data['spaces'] ?? [];
         if (input.text.isEmpty && data['newDraft'] is String)
           input.text = data['newDraft'];
@@ -533,6 +614,11 @@ class _StudioState extends State<Studio>
     call('persist', {
       'json': jsonEncode({
         'history': history,
+        'daily': daily,
+        'themes': themes,
+        'edgeSigma': edgeSigma,
+        'radius': bubbleRadius,
+        'guided': guided,
         'spaces': spaces,
         if (items.isEmpty && !recording) 'newDraft': input.text,
         'clips': clips,
@@ -802,7 +888,7 @@ class _StudioState extends State<Studio>
               decoration: mine && text.isEmpty
                   ? null
                   : mine
-                  ? glass(color: lime, radius: 20)
+                  ? glass(color: lime, radius: bubbleRadius)
                   : digest
                   ? glass()
                   : null,
@@ -1080,17 +1166,19 @@ class _StudioState extends State<Studio>
   }
 
   Widget drawer() {
-    final list = history.where(
-      (c) =>
-          (c['title'] ?? '').toString().toLowerCase().contains(
-            query.toLowerCase(),
-          ) ||
-          c['items'].any(
-            (m) => m['content'].toString().toLowerCase().contains(
-              query.toLowerCase(),
-            ),
-          ),
-    );
+    final list = history
+        .where((c) => query.isNotEmpty || ((c['archived'] == true) == archived))
+        .where(
+          (c) =>
+              (c['title'] ?? '').toString().toLowerCase().contains(
+                query.toLowerCase(),
+              ) ||
+              c['items'].any(
+                (m) => m['content'].toString().toLowerCase().contains(
+                  query.toLowerCase(),
+                ),
+              ),
+        );
     void go(VoidCallback action) {
       closeMenu();
       action();
@@ -1171,7 +1259,7 @@ class _StudioState extends State<Studio>
                                 entry(
                                   symbols[i],
                                   i == 0 ? '主聊天' : sections[i],
-                                  () => jump(i),
+                                  () => i == 0 ? mainChat() : jump(i),
                                   selected: i == section,
                                 ),
                               const Divider(height: 24),
@@ -1204,7 +1292,15 @@ class _StudioState extends State<Studio>
                                 }),
                               ),
                               const Divider(height: 24),
-                              label('旁聊'),
+                              ListTile(
+                                leading: const Icon(Icons.inventory_2_outlined),
+                                title: Text(archived ? "返回会话" : "已归档"),
+                                onTap: () {
+                                  archived = !archived;
+                                  refresh();
+                                },
+                              ),
+                              label(archived ? '已归档' : '会话'),
                             ],
                             if (list.isEmpty)
                               Padding(
@@ -1228,7 +1324,10 @@ class _StudioState extends State<Studio>
                                     color: pin ? lime : muted,
                                   ),
                                   title: Text(
-                                    c['title'] ?? summaryText(c['items'][0]),
+                                    c['main'] == true
+                                        ? '主聊天'
+                                        : c['title'] ??
+                                              summaryText(c['items'][0]),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -1242,15 +1341,44 @@ class _StudioState extends State<Studio>
                                         value: 'pin',
                                         child: Text(pin ? '取消置顶' : '置顶'),
                                       ),
+                                      if (c['main'] != true) ...[
+                                        const PopupMenuItem(
+                                          value: 'rename',
+                                          child: Text('重命名'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'archive',
+                                          child: Text(
+                                            c['archived'] == true
+                                                ? '移出归档'
+                                                : '归档',
+                                          ),
+                                        ),
+                                      ],
                                       const PopupMenuItem(
                                         value: 'del',
                                         child: Text('删除'),
                                       ),
                                     ],
                                     onSelected: (v) async {
-                                      if (v == 'pin') {
+                                      if (v == 'rename') {
+                                        editText(
+                                          '重命名',
+                                          c['title'] ??
+                                              summaryText(c['items'][0]),
+                                          (t) {
+                                            c['title'] = t;
+                                            persist();
+                                            refresh();
+                                          },
+                                        );
+                                        return;
+                                      }
+                                      if (v == 'archive') {
+                                        c['archived'] = c['archived'] != true;
+                                      } else if (v == 'pin') {
                                         c['pin'] = !pin;
-                                      } else if (c['run'] != null ||
+                                      } else if (c['museEvent'] != null ||
                                           c == current && busy) {
                                         notice('请先结束任务，避免丢失任务编号');
                                       } else if (await confirm('删除这段对话？')) {
@@ -1689,9 +1817,14 @@ class _StudioState extends State<Studio>
                     RepaintBoundary(
                       key: ValueKey(('content', section, archiveOpen)),
                       child: TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0.0, end: 1.0),
+                        tween: Tween(
+                          begin: direction == 0 || conserve ? 1.0 : 0.0,
+                          end: 1.0,
+                        ),
                         duration:
-                            motion && !MediaQuery.disableAnimationsOf(context)
+                            motion &&
+                                !conserve &&
+                                !MediaQuery.disableAnimationsOf(context)
                             ? const Duration(milliseconds: 235)
                             : Duration.zero,
                         curve: Curves.easeOutCubic,
@@ -1714,7 +1847,7 @@ class _StudioState extends State<Studio>
                       right: 0,
                       key: ValueKey(("head", section)),
                       height: insetTop - 6,
-                      child: const _EdgeGlass(top: true),
+                      child: _EdgeGlass(top: true, frost: edgeSigma),
                     ),
                     Positioned(top: 0, left: 0, right: 0, child: toolbar()),
                     Positioned(
@@ -1723,7 +1856,7 @@ class _StudioState extends State<Studio>
                       bottom: 0,
                       key: ValueKey(("foot", section)),
                       height: footer + (section == 0 ? editorHeight + 6 : 12),
-                      child: const _EdgeGlass(),
+                      child: _EdgeGlass(frost: edgeSigma),
                     ),
                     Positioned(
                       key: const ValueKey('persistent-composer'),

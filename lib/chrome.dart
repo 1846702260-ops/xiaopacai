@@ -4,13 +4,14 @@ part of 'main.dart';
 // transparent so the last line of text never hits a tinted rectangle.
 class _EdgeGlass extends StatelessWidget {
   final bool top;
-  const _EdgeGlass({this.top = false});
+  final double frost;
+  const _EdgeGlass({this.top = false, this.frost = 5});
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: Stack(
       fit: StackFit.expand,
       children: [
-        if (!RenderBudget.saving(context))
+        if (frost > 0 && !RenderBudget.saving(context))
           Align(
             alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
             child: FractionallySizedBox(
@@ -18,7 +19,7 @@ class _EdgeGlass extends StatelessWidget {
               heightFactor: .60,
               child: ClipRect(
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                  filter: ImageFilter.blur(sigmaX: frost, sigmaY: frost),
                   child: const SizedBox.expand(),
                 ),
               ),

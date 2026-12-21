@@ -210,9 +210,9 @@ void main() {
     await t.pump(const Duration(milliseconds: 650));
     expect(find.text('切换模型'), findsOneWidget);
     await press(find.byIcon(Icons.close).last);
-    await native('config', {...profiles.first,'profiles':profiles});
+    await native('config', {...profiles.first, 'profiles': profiles});
     await press(find.text('睡前电台'));
-    await native('answer','月亮下班，星星接班。');
+    await native('answer', '月亮下班，星星接班。');
     await snap('Chat');
     expect(find.textContaining('月亮下班'), findsOneWidget);
     Future<void> tap(Finder f) async {

@@ -1,4 +1,5 @@
 #import "AppDelegate.h"
+#import <UserNotifications/UserNotifications.h>
 #import "GeneratedPluginRegistrant.h"
 #import <AVFoundation/AVFoundation.h>
 #import <PhotosUI/PhotosUI.h>
@@ -10,6 +11,7 @@
                            AVSpeechSynthesizerDelegate,
                            PHPickerViewControllerDelegate, UIDocumentPickerDelegate,
                            UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@property(nonatomic,copy) FlutterResult artworkCallback;
 - (OSStatus)save:(NSDictionary *)entry;
 @end
 @implementation AppDelegate {
@@ -57,6 +59,33 @@
           } else {
             result([NSString stringWithFormat:@"钥匙串写入失败 (%d)，请检查签名或移除不用的连接", (int)status]);
           }
+          return;
+        }
+        if ([call.method isEqual:@"artwork"]) {
+          if (weakSelf.artworkCallback) { result(nil); return; }
+          weakSelf.artworkCallback=result;
+          [weakSelf handle:@{@"action":@"artwork"}];
+          return;
+        }
+        if ([call.method isEqual:@"daily"]) {
+          UNUserNotificationCenter *center=UNUserNotificationCenter.currentNotificationCenter;
+          NSInteger minute=[call.arguments integerValue];
+          NSString *key=@"pacai.daily";
+          if (minute<0) {
+            [center removePendingNotificationRequestsWithIdentifiers:@[key]];
+            result(@YES); return;
+          }
+          [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert|UNAuthorizationOptionSound
+            completionHandler:^(BOOL granted,NSError *error){
+              if(!granted){dispatch_async(dispatch_get_main_queue(),^{result(@NO);});return;}
+              NSDateComponents *date=[NSDateComponents new];date.hour=minute/60;date.minute=minute%60;
+              UNMutableNotificationContent *content=[UNMutableNotificationContent new];
+              content.title=@"小趴菜";content.body=@"今天过得怎么样？来聊聊你的目标和新想法吧。";
+              UNNotificationRequest *request=[UNNotificationRequest requestWithIdentifier:key content:content trigger:[UNCalendarNotificationTrigger triggerWithDateMatchingComponents:date repeats:YES]];
+              [center addNotificationRequest:request withCompletionHandler:^(NSError *err){
+                dispatch_async(dispatch_get_main_queue(),^{result(@(err==nil));});
+              }];
+            }];
           return;
         }
         if ([call.method isEqual:@"share"]) {
@@ -231,6 +260,23 @@
 - (void)picker:(PHPickerViewController *)picker
     didFinishPicking:(NSArray<PHPickerResult *> *)results {
   [picker dismissViewControllerAnimated:YES completion:nil];
+  if ([picker.restorationIdentifier isEqual:@"pacai.artwork"]) {
+    FlutterResult callback=self.artworkCallback;
+    self.artworkCallback=nil;
+    if(!callback)return;
+    if(!results.count){callback(nil);return;}
+    [results.firstObject.itemProvider loadObjectOfClass:UIImage.class completionHandler:^(id image,NSError *error){
+      UIImage *img=image;
+      if(!img || !img.size.width || !img.size.height){dispatch_async(dispatch_get_main_queue(),^{callback(nil);});return;}
+      CGFloat scale=MIN(1,1280/MAX(img.size.width,img.size.height));
+      CGSize size=CGSizeMake(img.size.width*scale,img.size.height*scale);
+      UIGraphicsImageRendererFormat *format=[UIGraphicsImageRendererFormat defaultFormat];format.scale=1;
+      UIGraphicsImageRenderer *r=[[UIGraphicsImageRenderer alloc]initWithSize:size format:format];
+      NSData *data=[r JPEGDataWithCompressionQuality:.82 actions:^(UIGraphicsImageRendererContext *ctx){[img drawInRect:(CGRect){CGPointZero,size}];}];
+      dispatch_async(dispatch_get_main_queue(),^{callback([data base64EncodedStringWithOptions:0]);});
+    }];
+    return;
+  }
   if (results.count > 1) {
     [self loadPhotos:results index:0];
     return;
@@ -595,14 +641,15 @@
     }
     return;
   }
-  if ([action isEqual:@"photo"] || [action isEqual:@"video"]) {
+  if ([action isEqual:@"artwork"] || [action isEqual:@"photo"] || [action isEqual:@"video"]) {
     PHPickerConfiguration *config = [PHPickerConfiguration new];
-    config.selectionLimit = [action isEqual:@"video"] ? 1 : 6;
+    config.selectionLimit = [action isEqual:@"photo"] ? 6 : 1;
     if (config.selectionLimit > 1) config.selection = PHPickerConfigurationSelectionOrdered;
     config.filter = [action isEqual:@"video"] ? PHPickerFilter.videosFilter : PHPickerFilter.imagesFilter;
     PHPickerViewController *picker =
         [[PHPickerViewController alloc] initWithConfiguration:config];
     picker.delegate = self;
+    if([action isEqual:@"artwork"])picker.restorationIdentifier=@"pacai.artwork";
     [self.window.rootViewController presentViewController:picker
                                                  animated:YES
                                                completion:nil];

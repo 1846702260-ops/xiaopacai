@@ -52,3 +52,5 @@ python3 test/preview_package.py build/Pacai.ipa
 ## 构建 16 验证范围
 
 Flutter 组件测试覆盖发送前后图片预览、选中模型保存、中文输入与复制、滑动松手切换、低功耗停帧、浅色模式草稿保留、设备能力过滤、取消导入、重复导入及目标确认。独立 Swift 测试覆盖会话提示、目标和期限解析、本地 SQLite 首次迁移、重读、原生文字提取及锁定会话保护。服务联调使用真实 nanoMuse 服务和脚本化模型。详情见 [构建与测试记录](https://github.com/1846702260-ops/xiaopacai/actions/runs/50902438710/job/157126085443)。
+
+[构建 16 的 iPhone 模拟器复测](https://github.com/1846702260-ops/xiaopacai/actions/runs/50903931657/job/157131204384) 已通过旧 Flutter 数据恢复、目标解析、键盘弹出和钥匙串写入读回检查。原工作流中的 ARM 模拟器因排队超时未启动，复测使用 Intel Mac。

@@ -49,6 +49,10 @@
           return;
         }
 #endif
+        if ([call.method isEqual:@"legacyChats"]) {
+          [PacaiCore importLegacy:call.arguments[@"id"] completion:^(NSDictionary *rows){ result(rows); }];
+          return;
+        }
         if ([call.method isEqual:@"deadline"]) {
           result([PacaiCore deadline:call.arguments]);return;
         }

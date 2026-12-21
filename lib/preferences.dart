@@ -1,6 +1,111 @@
 part of 'main.dart';
 
 extension Preferences on _StudioState {
+  Future<void> importChats() async {
+    final platform = _StudioState.platform;
+    Future<List> read([String? id]) async {
+      final value = await platform.invokeMapMethod('legacyChats', {
+        if (id != null) 'id': id,
+      });
+      if (value?['error'] is String) throw FormatException(value!['error']);
+      return value!['rows'] as List;
+    }
+
+    var waiting = false;
+    String error = '';
+    late final listing = read();
+    await sheet(
+      '导入旧版文字对话',
+      (ctx) => StatefulBuilder(
+        builder: (ctx, update) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '仅显示当前应用容器内未锁定的旧会话。只复制用户和助手的文字，跳过附件与工具记录。原数据库会保留。',
+              style: style(14, muted),
+            ),
+            gap,
+            if (waiting) const LinearProgressIndicator(),
+            if (error.isNotEmpty)
+              Text(error, style: style(14, Colors.orangeAccent)),
+            FutureBuilder<List>(
+              future: listing,
+              builder: (ctx, snap) {
+                if (snap.hasError)
+                  return Text(
+                    snap.error is FormatException
+                        ? (snap.error as FormatException).message
+                        : '无法读取旧记录',
+                  );
+                if (!snap.hasData) return const LinearProgressIndicator();
+                if (snap.data!.isEmpty) return const Text('没有可导入的会话');
+                return SizedBox(
+                  height: MediaQuery.sizeOf(ctx).height * .48,
+                  child: ListView.builder(
+                    itemCount: snap.data!.length,
+                    itemBuilder: (_, i) {
+                      final entry = snap.data![i];
+                      final id = entry['id'] as String;
+                      final imported = history.any((e) => e['legacyId'] == id);
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          entry['title'],
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: imported
+                            ? const Text('已导入')
+                            : const Icon(Icons.download_outlined),
+                        enabled: !waiting && !imported,
+                        onTap: () async {
+                          update(() {
+                            waiting = true;
+                            error = '';
+                          });
+                          try {
+                            final items = await read(id);
+                            if (!ctx.mounted) return;
+                            if (items.isEmpty)
+                              throw const FormatException('没有可导入的文字');
+                            if (!await confirm(
+                              '将「${entry["title"]}」的 ${items.length} 条文字导入旁聊？继续对话时，最近消息会发送给所选模型。',
+                              action: '确认导入',
+                            ))
+                              return;
+                            if (!ctx.mounted ||
+                                history.any((e) => e['legacyId'] == id))
+                              return;
+                            history.insert(0, <String, dynamic>{
+                              'legacyId': id,
+                              'title': entry['title'],
+                              'items': [
+                                for (final item in items)
+                                  Map<String, dynamic>.from(item),
+                              ],
+                            });
+                            persist();
+                            refresh();
+                          } catch (e) {
+                            error = e is FormatException
+                                ? e.message
+                                : '导入失败，原记录已保留';
+                          } finally {
+                            if (ctx.mounted) update(() => waiting = false);
+                          }
+                        },
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void settings() async {
     if (busy || saving) {
       notice('请先结束当前操作');
@@ -477,8 +582,18 @@ extension Preferences on _StudioState {
                 Text('流式输出可逐步显示模型回复。', style: style(12, muted)),
               ]),
               group('本机数据 · ${history.length} 段对话', [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.download_outlined),
+                  title: const Text('导入旧版文字对话'),
+                  subtitle: const Text('从同一设备上的 nanoMuse 记录中选择'),
+                  onTap: () async {
+                    await importChats();
+                    if (ctx.mounted) redraw(() {});
+                  },
+                ),
                 Text(
-                  '偏好自动保存在本机。删除本地记录不会删除 nanoMuse 上的会话。',
+                  '清空仅删除当前版本的聊天记录，旧版备份、共享记忆和服务器会话会保留。',
                   style: style(13, muted),
                 ),
                 TextButton(
@@ -500,7 +615,7 @@ extension Preferences on _StudioState {
               ]),
               Center(
                 child: Text(
-                  '小趴菜  v5.0.0 (15)  ·  Flutter',
+                  '小趴菜  v5.0.0 (16)  ·  Flutter',
                   style: style(12, muted),
                 ),
               ),

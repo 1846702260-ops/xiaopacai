@@ -672,7 +672,10 @@ extension Pages on _StudioState {
                 '加入共享记忆',
                 Icons.psychology_outlined,
                 () async {
-                  if (await confirm('加入共享记忆？之后会随聊天发送给所选兼容模型。')) {
+                  if (await confirm(
+                    '加入共享记忆？之后会随聊天发送给所选兼容模型。',
+                    action: '加入记忆',
+                  )) {
                     memory = [
                       memory,
                       text,
@@ -1327,6 +1330,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v5.0.0 (15)', style: style(12, muted))),
+          Center(child: Text('小趴菜   v5.0.0 (16)', style: style(12, muted))),
         ]);
 }

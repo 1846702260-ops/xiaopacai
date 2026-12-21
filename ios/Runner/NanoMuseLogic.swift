@@ -403,3 +403,42 @@ extension NanoMuseGoal {
         return true
     }
 }
+
+// Shared upstream display filters for imported text.
+enum NanoMuseDisplay {
+    static func stripAttachmentMarkers(_ s: String) -> String {
+        let patterns = [
+            #"\[attached [A-Za-z]+:[^\]]*\]"#,
+            #"\[image omitted to save context[^\]]*\]"#,
+        ]
+        var out = s
+        for p in patterns {
+            if let re = try? NSRegularExpression(pattern: p) {
+                let range = NSRange(out.startIndex..., in: out)
+                out = re.stringByReplacingMatches(in: out, range: range, withTemplate: "")
+            }
+        }
+        // Collapse blank lines left behind and trim surrounding whitespace.
+        let lines = out.components(separatedBy: "\n")
+        var cleaned: [String] = []
+        var lastBlank = false
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let blank = trimmed.isEmpty
+            if blank && lastBlank { continue }
+            cleaned.append(line)
+            lastBlank = blank
+        }
+        return cleaned.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    static func stripSystemReminders(_ text: String) -> String {
+        guard text.contains("<system-reminder>") else { return text }
+        let pattern = "<system-reminder>[\\s\\S]*?</system-reminder>"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+        let ns = text as NSString
+        let stripped = regex.stringByReplacingMatches(
+            in: text, range: NSRange(location: 0, length: ns.length), withTemplate: ""
+        )
+        return stripped
+    }
+}

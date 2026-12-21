@@ -162,7 +162,11 @@ extension PersonalDevices on _StudioState {
             onPressed: saved
                 ? null
                 : () async {
-                    if (!goal && !await confirm('加入共享记忆？之后会随聊天发送给所选兼容模型。'))
+                    if (!goal &&
+                        !await confirm(
+                          '加入共享记忆？之后会随聊天发送给所选兼容模型。',
+                          action: '加入记忆',
+                        ))
                       return;
                     if (!mounted || proposal['saved'] == true) return;
                     if (goal) {

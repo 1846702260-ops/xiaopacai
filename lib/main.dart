@@ -1566,7 +1566,7 @@ class _StudioState extends State<Studio>
     );
   }
 
-  Future<bool> confirm(String title) async =>
+  Future<bool> confirm(String title, {String action = '确认删除'}) async =>
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -1578,7 +1578,7 @@ class _StudioState extends State<Studio>
             ),
             TextButton(
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('确认删除'),
+              child: Text(action),
             ),
           ],
         ),

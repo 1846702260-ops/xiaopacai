@@ -109,3 +109,72 @@ import SQLite3
         }
     }
 }
+
+// Import only text explicitly selected by the owner. The old store stays read-only.
+extension PacaiCore {
+    static func legacyRows(_ url:URL, session:String?, defaults:UserDefaults) -> NSDictionary {
+        let error: NSDictionary = ["error":"旧数据库不可用或格式不兼容，原数据未修改"]
+        let protected: NSDictionary = ["error":"旧版保护设置限制了导入"]
+        guard !defaults.bool(forKey:"faceIDAppLockEnabled") else{return protected}
+        var locked = Set<String>()
+        let key="faceIDProtectionLockedSessionIds"
+        if defaults.object(forKey:key) != nil {
+            guard let raw=defaults.data(forKey:key),
+                  let ids=try? JSONDecoder().decode([String].self,from:raw) else{return protected}
+            locked=Set(ids)
+        }
+        if let id=session, locked.contains(id){return protected}
+        guard FileManager.default.fileExists(atPath:url.path) else{
+            return ["error":"没有找到旧版 nanoMuse 记录。仅能读取同一应用容器的数据。"]
+        }
+        var handle:OpaquePointer?
+        defer {sqlite3_close(handle)}
+        guard sqlite3_open_v2(url.path,&handle,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else{return error}
+        let sql=session == nil
+          ? "SELECT id,title FROM sessions ORDER BY updated_at DESC"
+          : "SELECT role,parts_json FROM messages WHERE session_id=? AND role IN ('user','assistant') ORDER BY sort_order,created_at,id"
+        var stmt:OpaquePointer?
+        guard sqlite3_prepare_v2(handle,sql,-1,&stmt,nil)==SQLITE_OK else{return error}
+        defer {sqlite3_finalize(stmt)}
+        if let id=session {
+            let rc=id.withCString { sqlite3_bind_text(stmt,1,$0,-1,unsafeBitCast(-1,to:sqlite3_destructor_type.self)) }
+            guard rc==SQLITE_OK else{return error}
+        }
+        var rows = [[String:String]]()
+        var bytes=0
+        while true {
+            let rc=sqlite3_step(stmt)
+            if rc==SQLITE_DONE{break}
+            guard rc==SQLITE_ROW, let first=sqlite3_column_text(stmt,0) else{return error}
+            let value=String(cString:first)
+            if session==nil {
+                if locked.contains(value){continue}
+                let title=sqlite3_column_text(stmt,1).map{String(cString:$0)} ?? ""
+                rows.append(["id":value,"title":title.isEmpty ? "未命名会话" : String(title.prefix(128))])
+                continue
+            }
+            guard let ptr=sqlite3_column_text(stmt,1) else{continue}
+            let size=Int(sqlite3_column_bytes(stmt,1))
+            bytes+=size
+            if bytes>12*1024*1024{return ["error":"单个会话超过 12 MB，请在旧版中导出"]}
+            guard let parts=(try? JSONSerialization.jsonObject(with:Data(bytes:ptr,count:size))) as? [[String:Any]] else{return error}
+            let text=parts.compactMap { part -> String? in
+                guard part["type"] as? String=="text",let content=part["value"] as? String else{return nil}
+                let clean=NanoMuseDisplay.stripSystemReminders(content)
+                  .replacingOccurrences(of:"<user-attached-files>[\\s\\S]*?</user-attached-files>",with:"",options:.regularExpression)
+                guard !clean.contains("<system-reminder>"),!clean.contains("<user-attached-files>") else{return nil}
+                return NanoMuseDisplay.stripAttachmentMarkers(clean)
+            }.joined(separator:"\n")
+            if !text.isEmpty {rows.append(["role":value,"content":text])}
+        }
+        return ["rows":rows]
+    }
+
+    @objc(importLegacy:completion:) public static func importLegacy(_ session:String?, completion:@escaping (NSDictionary)->Void){
+        queue.async{
+            let url=FileManager.default.urls(for:.libraryDirectory,in:.userDomainMask)[0].appendingPathComponent("MinisChat/minis.db")
+            let result=legacyRows(url,session:session,defaults:.standard)
+            DispatchQueue.main.async{completion(result)}
+        }
+    }
+}

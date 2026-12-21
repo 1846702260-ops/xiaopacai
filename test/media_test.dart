@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket/legacy.dart';
+import 'package:pocket/main.dart';
 
 void main() {
   testWidgets(
@@ -90,7 +90,10 @@ void main() {
       await t.pumpWidget(const Pocket());
       final center = t.getCenter(find.byTooltip('聊天'));
       expect(center.dx, closeTo(53.7, .1));
-      expect(t.getCenter(find.byTooltip('动态')).dx, closeTo(center.dx + 71.4, .1));
+      expect(
+        t.getCenter(find.byTooltip('动态')).dx,
+        closeTo(center.dx + 71.4, .1),
+      );
       expect(
         t.getCenter(find.byTooltip('资源库')).dx,
         closeTo(center.dx + 285.6, .1),

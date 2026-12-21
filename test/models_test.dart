@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket/legacy.dart';
+import 'package:pocket/main.dart';
 
 void main() {
   test('Default profiles preserve provider defaults', () {
@@ -20,23 +20,6 @@ void main() {
     expect(optionsFor({'model': 'deepseek-v4-pro', 'effort': 'max'}), {
       'thinking': {'type': 'enabled'},
       'reasoning_effort': 'max',
-    });
-  });
-
-  test('Hermes passes through route and nested reasoning', () {
-    expect(
-      optionsFor({'mode': 'hermes', 'route': 'my-model', 'effort': 'medium'}),
-      {
-        'model': 'my-model',
-        'model_options': {
-          'reasoning': {'enabled': true, 'effort': 'medium'},
-        },
-      },
-    );
-    expect(optionsFor({'mode': 'hermes', 'effort': 'none'}), {
-      'model_options': {
-        'reasoning': {'enabled': false},
-      },
     });
   });
 }

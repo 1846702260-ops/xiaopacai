@@ -81,14 +81,6 @@
           result(nil);
           return;
         }
-        if ([call.method isEqual:@"gatewayKey"]) {
-          NSDictionary *c = weakSelf.credentials;
-          result([c[@"mode"] isEqual:@"hermes"] &&
-                         [c[@"url"] isEqual:call.arguments]
-                     ? c[@"key"]
-                     : nil);
-          return;
-        }
         [weakSelf handle:call.arguments];
         result(nil);
       }];

@@ -27,11 +27,11 @@ String friendly(Object e) {
   return '服务没有返回有效数据';
 }
 
-class Hermes {
+class ApiClient {
   final String root, key;
   final HttpClient _client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 12);
-  Hermes(this.root, this.key);
+  ApiClient(this.root, this.key);
   void close() => _client.close(force: true);
   static String segment(String value) {
     if (value.isEmpty || value == '.' || value == '..')
@@ -96,38 +96,5 @@ class Hermes {
       throw const HttpException('服务返回错误，请核对模型、权限和参数');
     if (obj is! Packet) throw const HttpException('服务未返回 JSON 对象');
     return obj;
-  }
-
-  Future<Packet> probe() async {
-    final models = await request('/v1/models');
-    if (models['data'] is! List) throw const HttpException('请检查模型接口');
-    final result = await request('/v1/capabilities');
-    final features = result['features'];
-    if (features is! Map || features['run_status'] != true)
-      throw const HttpException('该网关不支持 Runs，请升级 Hermes 或使用通用模式');
-    return result;
-  }
-
-  Future<List<Packet>> list(String path) async {
-    final res = await request(path);
-    if (res['data'] is! List) throw const HttpException('无法读取资源列表');
-    return (res['data'] as List).whereType<Packet>().toList();
-  }
-
-  String path(String id) => '/v1/runs/${segment(id)}';
-  Future<Packet> control(String id, String action, Packet body) =>
-      request('${path(id)}/$action', body: body);
-  Stream<Packet> events(String id) async* {
-    final res = await _open('${path(id)}/events', events: true);
-    await for (final line
-        in res
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())
-            .timeout(const Duration(seconds: 65))) {
-      if (!line.startsWith('data:')) continue;
-      final data = line.substring(5).trim();
-      if (data == '[DONE]') return;
-      if (data.isNotEmpty) yield jsonDecode(data) as Packet;
-    }
   }
 }

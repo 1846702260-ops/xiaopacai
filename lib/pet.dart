@@ -3,16 +3,28 @@ import 'scene.dart' show RenderBudget;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+enum PetMood { neutral, joyful, gentle, confused }
+
+PetMood classifyMood(String text) {
+  if (RegExp('难过|辛苦|抱抱|遗憾|别担心|陪着你').hasMatch(text)) return PetMood.gentle;
+  if (RegExp('完成|成功|恭喜|太棒|开心|🎉').hasMatch(text)) return PetMood.joyful;
+  return PetMood.neutral;
+}
+
 /// Each moving part has its own pivot, including the headset and both leaves.
 class Sprout extends StatefulWidget {
   final double size;
   final int skin;
+  final PetMood mood;
+  final ImageProvider? portrait;
   final bool motion, haptics, listening, speaking, thinking;
   final VoidCallback onPlay, onHold;
   const Sprout({
     super.key,
     required this.size,
     this.skin = 0,
+    this.mood = PetMood.neutral,
+    this.portrait,
     required this.motion,
     required this.haptics,
     required this.onPlay,
@@ -68,6 +80,13 @@ class _SproutState extends State<Sprout> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(Sprout oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.motion &&
+        widget.mood == PetMood.joyful &&
+        (oldWidget.thinking && !widget.thinking ||
+            oldWidget.mood != widget.mood) &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        !RenderBudget.saving(context))
+      bounce.forward(from: 0);
     sync();
   }
 
@@ -103,10 +122,26 @@ class _SproutState extends State<Sprout> with TickerProviderStateMixin {
         play();
       },
       child: RepaintBoundary(
-        child: CustomPaint(
-          size: Size.square(widget.size),
-          painter: BuddyPaint(time, bounce, gaze, widget),
-        ),
+        child: widget.portrait != null
+            ? AnimatedBuilder(
+                animation: Listenable.merge([time, bounce]),
+                builder: (_, child) => Transform.translate(
+                  offset: Offset(
+                    gaze.dx * 3,
+                    math.sin(time.value * math.pi * 8) * 2 -
+                        math.sin(bounce.value * math.pi) * 7,
+                  ),
+                  child: child,
+                ),
+                child: CircleAvatar(
+                  radius: widget.size / 2,
+                  backgroundImage: widget.portrait,
+                ),
+              )
+            : CustomPaint(
+                size: Size.square(widget.size),
+                painter: BuddyPaint(time, bounce, gaze, widget),
+              ),
       ),
     ),
   );
@@ -122,6 +157,7 @@ class BuddyPaint extends CustomPainter {
   bool shouldRepaint(BuddyPaint old) =>
       old.gaze != gaze ||
       old.mode.skin != mode.skin ||
+      old.mode.mood != mode.mood ||
       old.mode.listening != mode.listening ||
       old.mode.speaking != mode.speaking ||
       old.mode.thinking != mode.thinking ||
@@ -329,7 +365,10 @@ class BuddyPaint extends CustomPainter {
           4,
         );
       } else {
-        c.scale(1, 1 - blink * .92);
+        c.scale(
+          1,
+          (mode.mood == PetMood.gentle ? 0.54 : 1.0) * (1 - blink * .92),
+        );
         final eye = oval(0, 0, 17, 21);
         c.drawOval(eye, radial(eye, [0xff52412d, 0xff0c0b09, 0xff261811]));
         c.drawCircle(const Offset(-2.6, -4), 3.1, solid(0xfffffffa));
@@ -346,7 +385,16 @@ class BuddyPaint extends CustomPainter {
       line(
         Path()
           ..moveTo(-8, 5)
-          ..quadraticBezierTo(0, 13, 8, 5),
+          ..quadraticBezierTo(
+            0,
+            mode.mood == PetMood.confused
+                ? -4
+                : mode.mood == PetMood.joyful
+                ? 20
+                : 13,
+            8,
+            5,
+          ),
         solid(0xff30210c),
         3.6,
       );

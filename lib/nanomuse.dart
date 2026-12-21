@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'hermes.dart';
+import 'network.dart';
 
 /// Client of the standalone nanoMuse runtime. No cloud relay credentials.
 class NanoMuse {
@@ -48,7 +48,7 @@ class NanoMuse {
   Future<List> threads() async => await request('threads') as List;
   Future<String> create(String title) async =>
       (await request('threads', body: {'title': title}))['id'];
-  String path(String id) => 'threads/${Hermes.segment(id)}';
+  String path(String id) => 'threads/${ApiClient.segment(id)}';
   Future<void> rename(String id, String title) async {
     await request(path(id), method: 'PATCH', body: {'title': title});
   }
@@ -73,7 +73,7 @@ class NanoMuse {
 
   Future<void> decide(String id, bool approved) async {
     await request(
-      'approvals/${Hermes.segment(id)}',
+      'approvals/${ApiClient.segment(id)}',
       body: {'approved': approved, 'scope': 'once'},
     );
   }

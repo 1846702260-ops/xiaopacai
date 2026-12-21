@@ -1,4 +1,4 @@
-part of 'legacy.dart';
+part of 'main.dart';
 
 // Use a single bounded blur toward the safe area. Leave the content edge
 // transparent so the last line of text never hits a tinted rectangle.

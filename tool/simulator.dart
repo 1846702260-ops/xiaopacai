@@ -2,7 +2,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:pocket/legacy.dart' as app;
+import 'package:pocket/main.dart' as app;
 
 Future<void> main() async {
   if (!Platform.isIOS || !const bool.fromEnvironment('CI_SIMULATOR')) {

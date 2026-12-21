@@ -1,4 +1,4 @@
-part of 'legacy.dart';
+part of 'main.dart';
 
 Widget frost(Widget child, {double radius = 30, bool editor = false}) =>
     ClipRRect(
@@ -46,14 +46,7 @@ extension Pages on _StudioState {
   double get insetTop => MediaQuery.paddingOf(context).top + headerHeight + 6;
   double get insetEnd => footer + 14;
   double get chatEnd =>
-      insetEnd +
-      editorHeight +
-      (museApproval == null ? 0 : 52) +
-      (isAgent && bound && (busy || run != null)
-          ? approval == null
-                ? 80
-                : 205
-          : 0);
+      insetEnd + editorHeight + (museApproval == null ? 0 : 52);
   void jump(int i, {bool fromHost = false}) {
     if (integrated && !fromHost && i != section)
       shellEvent('local:${nativeRooms[i]}');
@@ -73,12 +66,14 @@ extension Pages on _StudioState {
     stopMic();
     if (haptics) HapticFeedback.selectionClick();
     archiveOpen = false;
+    direction = i > section ? 1 : -1;
     section = i;
     if (i == 0 && items.isNotEmpty && !upwards) bottom();
     refresh();
   }
 
-  Widget dock() => PacaiDock(section, motion, approval != null || busy, jump);
+  Widget dock() =>
+      PacaiDock(section, motion, museApproval != null || busy, jump);
   Widget toolbar() => SizedBox(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
@@ -372,21 +367,11 @@ extension Pages on _StudioState {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      isAgent
-                          ? Icons.hub_outlined
-                          : Icons.auto_awesome_outlined,
-                      size: 19,
-                      color: lime,
-                    ),
+                    Icon(Icons.auto_awesome_outlined, size: 19, color: lime),
                     const SizedBox(width: 9),
                     Expanded(
                       child: Text(
-                        isAgent
-                            ? 'Hermes Agent'
-                            : online
-                            ? profileLabel(config)
-                            : '从这里开始',
+                        online ? profileLabel(config) : '从这里开始',
                         style: style(16, Colors.white, FontWeight.w600),
                       ),
                     ),
@@ -400,11 +385,9 @@ extension Pages on _StudioState {
                 Text(
                   isMuse
                       ? '打开工作台查看远程会话、记忆和技能。'
-                      : isAgent
-                      ? '查看远程会话，或把任务交给你的智能体。'
                       : online
                       ? '已保存连接 · 思考强度${effortNames[config["effort"] ?? "auto"]}'
-                      : '先试试离线话题，或连接自己的模型。',
+                      : '连接模型，开始第一段对话。',
                   style: style(13, Colors.white70),
                 ),
                 gap,
@@ -412,13 +395,9 @@ extension Pages on _StudioState {
                   children: [
                     Expanded(
                       child: FilledButton(
-                        onPressed: isMuse
-                            ? museHub
-                            : isAgent
-                            ? hub
-                            : models,
+                        onPressed: isMuse ? museHub : models,
                         child: Text(
-                          isAgent || isMuse
+                          isMuse
                               ? '工作台'
                               : online
                               ? '切换模型'
@@ -747,13 +726,6 @@ extension Pages on _StudioState {
     headline('点子', '选一个方向，修改提示词后再发送。'),
     if (fullEdition) nativeLinks(['ideas', 'media', 'avatar']),
     if (isMuse) museCard('ideas'),
-    if (isAgent)
-      rowCard(
-        Icons.extension_outlined,
-        'Hermes 技能库',
-        '从网关加载已安装的技能',
-        () => resources('技能库', '/v1/skills'),
-      ),
     rowCard(
       Icons.nightlight_outlined,
       '小趴菜晚报',
@@ -800,7 +772,7 @@ extension Pages on _StudioState {
   Widget tasks() {
     final count = todos.where((v) => v['done'] == true).length;
     return surface([
-      headline('目标', '本地待办与 Hermes 的执行记录'),
+      headline('目标', '本地待办'),
       if (fullEdition) nativeLinks(['goals', 'routines', 'coding']),
       if (isMuse) museCard('goals'),
       frost(
@@ -835,28 +807,6 @@ extension Pages on _StudioState {
         ),
         radius: 24,
       ),
-      if (busy || history.any((c) => c['run'] != null)) heading('进行中'),
-      if (busy)
-        rowCard(
-          Icons.bolt,
-          approval != null
-              ? '需要你确认'
-              : stage.isEmpty
-              ? '正在回复'
-              : stage,
-          '点此返回聊天查看进度',
-          () => jump(0),
-        ),
-      for (final c in history)
-        if (c['run'] != null && (!busy || c != current))
-          rowCard(Icons.refresh, summaryText(c['items'].last), '点击重连原网关任务', () {
-            if (!isAgent || config['url'] != c['gateway']) {
-              notice('请切换到原网关');
-              return;
-            }
-            open(c);
-            resumeRun();
-          }),
       if (todos.isNotEmpty) heading('我的待办'),
       for (final done in [false, true])
         for (final m in todos)
@@ -885,17 +835,6 @@ extension Pages on _StudioState {
                 onTap: () => itemMenu(todos, m),
               ),
             ),
-      heading('执行记录'),
-      if (!history.any((c) => c['lastRun'] != null))
-        Text('Hermes 任务结束后，点这里的记录可查看步骤。', style: style(14, muted)),
-      for (final c in history)
-        if (c['lastRun'] != null)
-          rowCard(
-            Icons.timeline,
-            summaryText(c['items'].last),
-            '${c['lastRun']}',
-            () => timeline(['任务 · ${c['lastRun']}', ...?c['steps']]),
-          ),
     ]);
   }
 
@@ -1292,7 +1231,7 @@ extension Pages on _StudioState {
             rowCard(
               Icons.auto_awesome_outlined,
               '模型与连接',
-              online ? profileLabel(config) : '添加 Hermes 或通用模型',
+              online ? profileLabel(config) : '添加模型服务商',
               models,
             ),
           ],
@@ -1302,27 +1241,6 @@ extension Pages on _StudioState {
             '会话、记忆、提醒与技能',
             museHub,
           ),
-          heading('Hermes Agent'),
-          rowCard(
-            Icons.hub_outlined,
-            '工作台',
-            isAgent ? '查看会话、技能和工具' : '连接自己的 Hermes 网关',
-            isAgent ? hub : models,
-          ),
-          if (isAgent) ...[
-            rowCard(
-              Icons.cloud_outlined,
-              '远程会话',
-              '继续服务器上的对话',
-              () => resources('远程会话', '/api/sessions'),
-            ),
-            rowCard(
-              Icons.extension_outlined,
-              '工具集',
-              '查看启用状态与工具清单',
-              () => resources('工具集', '/v1/toolsets'),
-            ),
-          ],
           heading('快捷操作'),
           rowCard(Icons.ios_share, '分享当前对话', '仅分享文字，不含图片或连接配置', () {
             if (items.isEmpty) {
@@ -1333,6 +1251,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v4.0.0', style: style(12, muted))),
+          Center(child: Text('小趴菜   v5.0.0 (13)', style: style(12, muted))),
         ]);
 }

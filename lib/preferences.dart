@@ -1,4 +1,4 @@
-part of 'legacy.dart';
+part of 'main.dart';
 
 extension Preferences on _StudioState {
   void settings() async {
@@ -35,6 +35,53 @@ extension Preferences on _StudioState {
             refresh();
           }
 
+          Widget artwork(bool avatar) {
+            final sources = {
+              for (final chat in history)
+                for (final m in chat['items']) ...pictures(m),
+            };
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(avatar ? '自定义形象' : '自定义壁纸'),
+              subtitle: const Text('从聊天图片选择'),
+              trailing: const Icon(Icons.photo_outlined),
+              onTap: () => sheet(
+                '选择图片',
+                (sheetContext) => Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final image in ['', ...sources])
+                      InkWell(
+                        onTap: () {
+                          set(() {
+                            if (avatar) {
+                              portrait = image;
+                            } else {
+                              wallpaper = image;
+                            }
+                          });
+                          Navigator.pop(sheetContext);
+                        },
+                        child: SizedBox.square(
+                          dimension: 82,
+                          child: image.isEmpty
+                              ? const Center(child: Text('恢复默认'))
+                              : ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Image(
+                                    image: source(image),
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           Widget field(
             String label,
             String initial,
@@ -44,7 +91,7 @@ extension Preferences on _StudioState {
           }) => Padding(
             padding: const EdgeInsets.only(top: 12),
             child: TextFormField(
-              key: ValueKey(label),
+              key: ValueKey((label, skin)),
               initialValue: initial,
 
               obscureText: password,
@@ -77,7 +124,7 @@ extension Preferences on _StudioState {
               rowCard(
                 Icons.auto_awesome_outlined,
                 '模型与连接',
-                online ? profileLabel(config) : '添加 Hermes 或通用模型',
+                online ? profileLabel(config) : '添加模型服务商',
                 () {
                   Navigator.pop(ctx);
                   models();
@@ -103,6 +150,7 @@ extension Preferences on _StudioState {
                 ], modal: ctx),
               ],
               group('外观主题', [
+                artwork(false),
                 Wrap(
                   spacing: 8,
                   children: [
@@ -180,6 +228,7 @@ extension Preferences on _StudioState {
                     ),
                   ],
                 ),
+                artwork(true),
                 field(
                   '宠物名字',
                   petName,
@@ -195,7 +244,7 @@ extension Preferences on _StudioState {
                         label: Text(title),
                         selected: skin == i,
                         showCheckmark: false,
-                        onSelected: (_) => set(() => skin = i),
+                        onSelected: (_) => set(() => changeSkin(i)),
                       ),
                   ],
                 ),
@@ -242,6 +291,7 @@ extension Preferences on _StudioState {
                   ],
                 ),
                 field('角色与回复偏好', persona, (v) => persona = v),
+                field('共享记忆 · 随聊天发给当前兼容模型', memory, (v) => memory = v),
               ]),
               group('语音与任务', [
                 toggle('流式输出', Icons.stream, stream, (v) => stream = v),
@@ -262,22 +312,15 @@ extension Preferences on _StudioState {
                   ],
                 ),
                 toggle('显示工具进度', Icons.timeline, progress, (v) => progress = v),
-                Text(
-                  'Hermes 模式关闭流式后将轮询任务结果。审批始终需要手动确认。',
-                  style: style(12, muted),
-                ),
+                Text('流式输出可逐步显示模型回复。', style: style(12, muted)),
               ]),
               group('本机数据 · ${history.length} 段对话', [
                 Text(
-                  '偏好自动保存在本机。删除本地记录不会删除 Hermes 或 nanoMuse 上的会话。',
+                  '偏好自动保存在本机。删除本地记录不会删除 nanoMuse 上的会话。',
                   style: style(13, muted),
                 ),
                 TextButton(
                   onPressed: () async {
-                    if (history.any((m) => m['run'] != null)) {
-                      notice('请先处理未结束任务');
-                      return;
-                    }
                     if (await confirm('清空本机聊天记录？') && ctx.mounted) {
                       history.clear();
                       spaces.clear();
@@ -294,7 +337,10 @@ extension Preferences on _StudioState {
                 ),
               ]),
               Center(
-                child: Text('小趴菜  v4.0.0  ·  Flutter', style: style(12, muted)),
+                child: Text(
+                  '小趴菜  v5.0.0 (13)  ·  Flutter',
+                  style: style(12, muted),
+                ),
               ),
             ],
           );
@@ -307,11 +353,13 @@ extension Preferences on _StudioState {
   Widget pet(double size) => Sprout(
     size: size,
     skin: skin,
+    mood: mood,
+    portrait: portrait.isEmpty ? null : source(portrait),
     motion: motion,
     haptics: haptics,
     listening: recording,
     thinking: busy,
-    speaking: speaking >= 0,
+    speaking: speaking >= 0 || (busy && partial.isNotEmpty),
     onPlay: () {
       plays++;
       persist();
@@ -322,7 +370,7 @@ extension Preferences on _StudioState {
     },
     onHold: () {
       if (busy) {
-        notice(stage.isEmpty ? '正在思考中…' : stage);
+        notice('正在思考中…');
         return;
       }
       sheet(
@@ -368,14 +416,6 @@ extension Preferences on _StudioState {
                 } else {
                   notice('先聊几句吧');
                 }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.hub_outlined),
-              title: const Text('Hermes 工作台'),
-              onTap: () {
-                Navigator.pop(ctx);
-                hub();
               },
             ),
           ],

@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pocket/legacy.dart';
+import 'package:pocket/main.dart';
 import 'package:pocket/pet.dart';
 
 void main() {
-  testWidgets('Phone layout, offline chat, settings, streaming and voice', (
+  testWidgets('Phone layout, connection prompt, settings, streaming and voice', (
     t,
   ) async {
     final messages = <Map>[];
@@ -208,6 +208,11 @@ void main() {
     await t.tap(find.text('睡前电台'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 650));
+    expect(find.text('切换模型'), findsOneWidget);
+    await press(find.byIcon(Icons.close).last);
+    await native('config', {...profiles.first,'profiles':profiles});
+    await press(find.text('睡前电台'));
+    await native('answer','月亮下班，星星接班。');
     await snap('Chat');
     expect(find.textContaining('月亮下班'), findsOneWidget);
     Future<void> tap(Finder f) async {
@@ -381,16 +386,12 @@ void main() {
     await tap(find.text("新对话"));
     await t.pump();
     await native("config", {
-      "model": "Hermes Agent",
+      "model": "ApiClient Agent",
       "mode": "hermes",
       "url": "https://example.com",
     });
     await snap("Agent");
-    await tap(find.text("工作台"));
-    await t.pump();
-    await snap("Hub");
-    expect(find.text("工具集"), findsOneWidget);
-    await tap(find.byIcon(Icons.close).last);
+    expect(find.text("工作台"), findsNothing);
     await native("config", {
       "model": "nanoMuse",
       "mode": "nano",

@@ -1,4 +1,4 @@
-part of 'legacy.dart';
+part of 'main.dart';
 
 const museSections = {
   'threads': '远程会话',
@@ -330,7 +330,7 @@ extension MuseFeatures on _StudioState {
                             try {
                               final api = await museApi();
                               await api.request(
-                                '$key/${Hermes.segment(item["id"])}',
+                                '$key/${ApiClient.segment(item["id"])}',
                                 method: key == 'memory' ? 'DELETE' : 'PATCH',
                                 body: key == 'memory'
                                     ? null
@@ -473,7 +473,7 @@ extension MuseFeatures on _StudioState {
     }
     try {
       await (await museApi()).request(
-        'threads/${Hermes.segment(id)}/stop',
+        'threads/${ApiClient.segment(id)}/stop',
         body: {},
       );
       if (mounted && ticket == token) {

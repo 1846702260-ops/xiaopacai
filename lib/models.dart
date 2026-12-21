@@ -1,7 +1,6 @@
-part of 'legacy.dart';
+part of 'main.dart';
 
 const presets = <(String, String, String)>[
-  ('Hermes Agent', '', ''),
   ('OpenAI', 'https://api.openai.com/v1/chat/completions', ''),
   ('DeepSeek', 'https://api.deepseek.com/chat/completions', ''),
   (
@@ -46,7 +45,7 @@ List<String> modelIds(Map response) {
 }
 
 Future<List<String>> discoverModels(String url, String secret) async {
-  final client = Hermes(url, secret);
+  final client = ApiClient(url, secret);
   try {
     return modelIds(await client.request(''));
   } finally {
@@ -63,7 +62,6 @@ const effortNames = {
   'max': '极高',
 };
 List<String> levels(String type, String model) {
-  if (type == 'hermes') return ['auto', 'none', 'low', 'medium', 'high', 'max'];
   if (model.startsWith('deepseek-v4')) return ['auto', 'none', 'high', 'max'];
   if (model.startsWith('gpt-5') ||
       RegExp(r'^o[134]').hasMatch(model) ||
@@ -74,18 +72,6 @@ List<String> levels(String type, String model) {
 
 Data optionsFor(Map profile) {
   final effort = profile['effort'] ?? 'auto';
-  if (profile['mode'] == 'hermes') {
-    return {
-      if ((profile['route'] ?? '').isNotEmpty) 'model': profile['route'],
-      if (effort != 'auto')
-        'model_options': {
-          'reasoning': {
-            'enabled': effort != 'none',
-            if (effort != 'none') 'effort': effort,
-          },
-        },
-    };
-  }
   if (effort == 'auto') return {};
   if (profile['model'].toString().startsWith('deepseek-v4'))
     return {
@@ -96,10 +82,12 @@ Data optionsFor(Map profile) {
 }
 
 extension Profiles on _StudioState {
-  List get profiles => config['profiles'] ?? [];
+  List get profiles => (config['profiles'] as List? ?? [])
+      .where((e) => e['mode'] != 'hermes')
+      .toList();
   String profileLabel(Map p) {
-    final title = p['name'] ?? p['model'] ?? '离线体验';
-    final id = p['mode'] == 'hermes' ? p['route'] : p['model'];
+    final title = p['name'] ?? p['model'] ?? '未连接';
+    final id = p['model'];
     return id is String && id.isNotEmpty && !title.toString().contains(id)
         ? '$title · $id'
         : title;
@@ -199,7 +187,7 @@ extension Profiles on _StudioState {
           Text(
             profiles.isEmpty
                 ? (photos.isEmpty
-                      ? '当前为离线体验，添加连接后即可在这里切换。'
+                      ? '当前为未连接，添加连接后即可在这里切换。'
                       : '发送图片需要支持视觉的模型，连接后可继续编辑。')
                 : '切换后新建对话，保留草稿和附件。',
             style: style(14, muted),
@@ -277,8 +265,7 @@ extension Profiles on _StudioState {
 
   void editModel(Map? old, [int index = 0]) {
     final preset = presets[index];
-    final agent = old == null ? index == 0 : old['mode'] == 'hermes';
-    final mode = agent ? 'hermes' : 'chat';
+    const mode = 'chat';
     var name =
         old?['name'] ??
         (old != null
@@ -287,11 +274,7 @@ extension Profiles on _StudioState {
             ? ''
             : preset.$1);
     var address = old?['url']?.toString() ?? preset.$2;
-    String model = old == null
-        ? preset.$3
-        : agent
-        ? old['route'] ?? ''
-        : old['model'];
+    String model = old == null ? preset.$3 : old['model'];
     String key = '', report = '', effort = old?['effort'] ?? 'auto';
     bool loading = false, verified = false;
     List<String> routes = [];
@@ -299,7 +282,7 @@ extension Profiles on _StudioState {
     int generation = 0, revision = 0;
     bool fetching = false;
     String discovery = '', filter = '';
-    String endpoint() => agent ? gatewayRoot(address) : chatUrl(address);
+    String endpoint() => chatUrl(address);
     Future<String> credential(String url) async {
       var secret = key;
       if (secret.isEmpty && old != null && url == old['url']) {
@@ -316,9 +299,7 @@ extension Profiles on _StudioState {
       return secret;
     }
 
-    final type = agent
-        ? 'hermes'
-        : (old?['custom'] == true || index == presets.length - 1)
+    final type = (old?['custom'] == true || index == presets.length - 1)
         ? 'custom'
         : 'chat';
     sheet(
@@ -343,14 +324,14 @@ extension Profiles on _StudioState {
               final url = endpoint();
               final secret = await credential(url);
               if (!c.mounted || ticket != generation) return;
-              final ids = await widget.discovery(listUrl(url, agent), secret);
+              final ids = await widget.discovery(listUrl(url, false), secret);
               if (!c.mounted || ticket != generation) return;
               routes = ids;
               discovery = '已获取 ${ids.length} 个模型 · 点选下方型号';
-              if (!agent && model.isNotEmpty && !ids.contains(model)) {
+              if (model.isNotEmpty && !ids.contains(model)) {
                 discovery = '已获取 ${ids.length} 个模型 · 当前 ID 不在列表中，建议重新选择';
               }
-              if (!agent && ids.length == 1 && model.isEmpty) {
+              if (ids.length == 1 && model.isEmpty) {
                 model = ids.first;
                 discovery = '已选择 $model';
                 revision++;
@@ -460,28 +441,22 @@ extension Profiles on _StudioState {
               reset();
               loading = true;
             });
-            Hermes? api;
+            ApiClient? api;
             try {
               debounce?.cancel();
               generation++;
               fetching = false;
               if (discovery == '正在获取模型…') discovery = '';
               final url = endpoint();
-              if (!agent && model.isEmpty)
-                throw const FormatException('请先选择或填写模型 ID');
+              if (model.isEmpty) throw const FormatException('请先选择或填写模型 ID');
               final secret = await credential(url);
               final info = <String, dynamic>{
                 'mode': mode,
-                'model': agent ? 'Hermes Agent' : model,
+                'model': model,
                 'url': url,
-                'name': name.toString().isEmpty
-                    ? model.isEmpty
-                          ? 'Hermes Agent'
-                          : model
-                    : name,
+                'name': name.toString().isEmpty ? model : name,
                 'effort': effort,
                 'custom': type == 'custom',
-                if (agent) 'route': model,
                 if (old != null) 'id': old['id'],
               };
               if (!ctx.mounted) return;
@@ -506,12 +481,8 @@ extension Profiles on _StudioState {
                 return;
               }
               final clock = Stopwatch()..start();
-              api = Hermes(url, secret);
-              if (agent) {
-                final cap = await api.probe();
-
-                report = '网关已连接 · ${cap["model"] ?? "Hermes"} · 支持任务查询';
-              } else {
+              api = ApiClient(url, secret);
+              {
                 final res = await api.request(
                   '',
                   body: {
@@ -548,22 +519,17 @@ extension Profiles on _StudioState {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                agent ? 'HERMES  /  AGENT' : '兼容 Chat Completions',
+                '兼容 Chat Completions',
                 style: style(12, lime, FontWeight.w600),
               ),
               gap,
               field('显示名称', name.toString(), (v) => name = v),
+              field('HTTPS 接口地址', address, (v) {
+                address = v;
+                invalidate();
+              }, hint: null),
               field(
-                agent ? 'HTTPS 网关地址' : 'HTTPS 接口地址',
-                address,
-                (v) {
-                  address = v;
-                  invalidate();
-                },
-                hint: agent ? 'https://hermes.example.com' : null,
-              ),
-              field(
-                agent ? 'API_SERVER_KEY' : 'API Key',
+                'API Key',
                 '',
                 (v) {
                   key = v;
@@ -646,15 +612,10 @@ extension Profiles on _StudioState {
                 ),
                 gap,
               ],
-              field(
-                agent ? '网关模型（可选）' : '模型 ID',
-                model,
-                (v) {
-                  model = v;
-                  if (routes.isNotEmpty) discovery = '已获取 ${routes.length} 个模型';
-                },
-                hint: agent ? '留空使用网关默认模型' : '从列表选择或手动输入',
-              ),
+              field('模型 ID', model, (v) {
+                model = v;
+                if (routes.isNotEmpty) discovery = '已获取 ${routes.length} 个模型';
+              }, hint: '从列表选择或手动输入'),
               Text('思考强度', style: style(15, Colors.white, FontWeight.w600)),
               Wrap(
                 spacing: 7,
@@ -680,12 +641,7 @@ extension Profiles on _StudioState {
                 style: style(12, muted),
               ),
               gap,
-              Text(
-                agent
-                    ? '测试读取网关能力和模型列表，不执行任务。仅连接可信的 Hermes API Server。'
-                    : '测试会向上方地址发送一条简短请求，不附带聊天记录，可能产生费用。',
-                style: style(13, muted),
-              ),
+              Text('测试会向服务商发送一条简短请求，可能产生费用。', style: style(13, muted)),
               if (report.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -700,13 +656,7 @@ extension Profiles on _StudioState {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: loading ? null : () => submit(false),
-                      child: Text(
-                        loading
-                            ? '测试中…'
-                            : agent
-                            ? '测试连接'
-                            : '测试模型',
-                      ),
+                      child: Text(loading ? '测试中…' : '测试模型'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -718,15 +668,6 @@ extension Profiles on _StudioState {
                   ),
                 ],
               ),
-              if (agent)
-                const ExpansionTile(
-                  title: Text('如何连接 Hermes？'),
-                  children: [
-                    SelectableText(
-                      '在主机 ~/.hermes/.env 启用 API_SERVER_ENABLED=true，设置 API_SERVER_KEY 并启动 hermes gateway。默认端口 8642，请使用手机能访问的可信 HTTPS 地址。',
-                    ),
-                  ],
-                ),
             ],
           );
         },

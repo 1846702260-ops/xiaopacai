@@ -72,4 +72,32 @@ Future<void> main(List<String> args) async {
     print('$p ${result is List ? result.length : result.keys}');
   }
   print('nanoMuse chat OK');
+  final client = FixtureModelClient(api);
+  await client.serverModel();
+  await client.testServerModel();
+  final saved = await client.setServerModel(
+    'https://model.invalid/custom/v1/chat/completions',
+    'test-model',
+    'test-credential',
+  );
+  final actual = await client.serverModel();
+  if (actual['model'] != 'test-model' ||
+      actual['base_url'] != 'https://model.invalid/custom/v1' ||
+      actual['key_source'] != 'vault' ||
+      saved.toString().contains('test-credential'))
+    throw StateError('server model');
+  print('nanoMuse default model + vault OK');
+}
+
+// Test transport forwards only to the temporary in-process fixture.
+class FixtureModelClient extends NanoMuse {
+  final NanoMuse fixture;
+  FixtureModelClient(this.fixture) : super('https://mint.invalid', 'fixture');
+  @override
+  Future<dynamic> request(
+    String path, {
+    Map<String, dynamic>? body,
+    List<int>? bytes,
+    String? method,
+  }) => fixture.request(path, body: body, bytes: bytes, method: method);
 }

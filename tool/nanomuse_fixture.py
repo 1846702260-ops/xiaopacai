@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as temp, socket.socket() as sock:
     s.llm.api_key = "mock"
     s.llm.stream = False
     s.ensure_dirs()
-    service = MuseService(s, llm=MockLLM([LLMResponse(content="hello-pacai"), LLMResponse(content="photo")]))
+    service = MuseService(s, llm=MockLLM([LLMResponse(content="hello-pacai"), LLMResponse(content="photo"), LLMResponse(content="OK")]))
     sock.bind(("127.0.0.1", 0))
     server = uvicorn.Server(uvicorn.Config(create_app(s, service), log_level="error"))
     thread = threading.Thread(target=server.run, kwargs={"sockets":[sock]}, daemon=True)

@@ -317,6 +317,177 @@ extension MuseFeatures on _StudioState {
     }
   }
 
+  Widget homeModelTile(BuildContext c) => ListTile(
+    leading: Icon(Icons.dns_outlined, color: lime),
+    title: const Text('小主机默认模型'),
+    subtitle: const Text('查看配置、同步模型与测试响应'),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () {
+      Navigator.pop(c);
+      homeModel();
+    },
+  );
+
+  void homeModel() {
+    final server = config;
+    if (!isMuse) return;
+    final root = server['url'] as String;
+    final local = profiles
+        .whereType<Map>()
+        .where((p) => p['mode'] == 'chat')
+        .toList();
+    Future<NanoMuse> client() async {
+      if (config['id'] != server['id'] || config['url'] != root) {
+        throw const FormatException('连接已变化，请重新打开');
+      }
+      return NanoMuse(root, await museKey(server));
+    }
+
+    Future<Packet> loadModel() async => (await client()).serverModel();
+    late Future<Packet> snapshot = loadModel();
+    bool working = false;
+    String message = '';
+    bool failed = false;
+    sheet(
+      '小主机默认模型',
+      (ctx) => StatefulBuilder(
+        builder: (c, update) {
+          Future<void> run(Map? row) async {
+            if (working) return;
+            update(() {
+              working = true;
+              message = '';
+              failed = false;
+            });
+            try {
+              final api = await client();
+              if (!c.mounted) return;
+              if (row == null) {
+                final ms = await api.testServerModel();
+                message = '模型回复正常 · $ms 毫秒';
+              } else {
+                final base = NanoMuse.providerBase(row['url']);
+                if (!await confirm(
+                      '将「${row["model"]}」设为小主机默认模型？\n\n会将 $base 的 API Key 发送到 $root 的密钥库，替换默认连接并清除该模型的代理设置。后续远程聊天和使用默认模型的任务都会受影响。不会上传聊天记录。',
+                      action: '同步并替换',
+                    ) ||
+                    !c.mounted)
+                  return;
+                final key = await _StudioState.platform.invokeMethod<String>(
+                  'profileKey',
+                  {'id': row['id'], 'mode': 'chat', 'url': row['url']},
+                );
+                if (!c.mounted) return;
+                final saved = await api.setServerModel(
+                  row['url'],
+                  row['model'],
+                  key ?? '',
+                );
+                snapshot = Future.value(saved);
+                message = '已保存到小主机，请测试模型响应';
+              }
+            } catch (e) {
+              failed = true;
+              message = friendly(e);
+            } finally {
+              if (c.mounted) update(() => working = false);
+            }
+          }
+
+          return FutureBuilder<Packet>(
+            future: snapshot,
+            builder: (c, state) {
+              final data = state.data;
+              final pending = state.connectionState != ConnectionState.done;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          Uri.parse(root).authority,
+                          style: style(15, lime, FontWeight.w600),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '刷新配置',
+                        onPressed: working || pending
+                            ? null
+                            : () => update(() {
+                                snapshot = loadModel();
+                                message = '';
+                              }),
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
+                  if (pending || working) const LinearProgressIndicator(),
+                  if (state.hasError)
+                    Text(
+                      friendly(state.error!),
+                      style: style(14, Colors.redAccent),
+                    ),
+                  if (data != null) ...[
+                    Text(
+                      data['model'].toString(),
+                      style: Theme.of(c).textTheme.titleLarge,
+                    ),
+                    Text(
+                      '${data["base_url"] ?? ""}\n${const {"none": "未配置密钥", "missing": "密钥不可用", "config": "使用主机配置", "vault": "密钥已存入主机密钥库"}[data["key_source"]] ?? "请测试连接"}',
+                      style: style(13, muted),
+                    ),
+                    gap,
+                    FilledButton.tonalIcon(
+                      onPressed: working || pending ? null : () => run(null),
+                      icon: const Icon(Icons.speed),
+                      label: const Text('测试小主机模型'),
+                    ),
+                    Text('发送一次简短请求，可能产生费用。', style: style(12, muted)),
+                  ],
+                  if (message.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        message,
+                        style: style(14, failed ? Colors.redAccent : lime),
+                      ),
+                    ),
+                  const Divider(height: 32),
+                  Text('从手机同步', style: style(16, lime, FontWeight.w600)),
+                  Text(
+                    '仅同步所选模型、地址和密钥。手机直连设置和思考强度保持不变。',
+                    style: style(13, muted),
+                  ),
+                  for (final p in local)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(profileLabel(p)),
+                      subtitle: Text(Uri.parse(p['url']).authority),
+                      trailing: const Icon(Icons.upload_outlined),
+                      onTap: working || pending || data == null
+                          ? null
+                          : () => run(p),
+                    ),
+                  if (local.isEmpty)
+                    TextButton(
+                      onPressed: working
+                          ? null
+                          : () {
+                              Navigator.pop(c);
+                              models();
+                            },
+                      child: const Text('先在手机添加模型'),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
   void museHub() {
     if (!isMuse) {
       if (profiles.any((p) => p['mode'] == 'nano')) {
@@ -339,6 +510,7 @@ extension MuseFeatures on _StudioState {
               museSetup(config);
             },
           ),
+          homeModelTile(c),
           ListTile(
             leading: Icon(Icons.tune, color: lime),
             title: const Text('智能体与主动陪伴'),

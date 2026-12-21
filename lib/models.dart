@@ -168,6 +168,7 @@ extension Profiles on _StudioState {
               devices();
             },
           ),
+          if (isMuse) homeModelTile(c),
           if (fullEdition)
             ListTile(
               leading: Icon(Icons.auto_awesome_outlined, color: lime),
@@ -230,6 +231,7 @@ extension Profiles on _StudioState {
             for (final p in profiles) profileTile(p, c),
             gap,
           ],
+          if (isMuse) homeModelTile(c),
           if (fullEdition)
             nativeLinks([
               'providers',

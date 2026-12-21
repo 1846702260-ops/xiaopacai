@@ -16,9 +16,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ipa=Pacai-5.0.0-build16.ipa
+          ipa=Pacai-5.0.0-build17.ipa
           sha256sum -c PREVIEW.sha256
           python3 test/preview_package.py "$ipa"
           awk '/^## / {if (++n==2) exit} n==1' CHANGELOG.md > notes.md
-          gh release create v5.0.0-beta.16 "$ipa" PREVIEW.sha256 \
-            --prerelease --target "$GITHUB_SHA" --title "小趴菜 v5.0.0 · 构建 16 开发预览" --notes-file notes.md
+          gh release create v5.0.0-beta.17 "$ipa" PREVIEW.sha256 \
+            --prerelease --target "$GITHUB_SHA" --title "小趴菜 v5.0.0 · 构建 17 开发预览" --notes-file notes.md

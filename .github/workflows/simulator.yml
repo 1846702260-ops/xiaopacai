@@ -1,11 +1,22 @@
 name: Flutter preview and simulator
 on:
   workflow_dispatch:
+    inputs:
+      simulator_only:
+        description: Run simulator without rebuilding the unsigned IPA
+        type: boolean
+        default: false
+      simulator_os:
+        description: Simulator runner
+        type: choice
+        options:
+          - macos-26
+          - macos-15-intel
 permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: macos-15
+    runs-on: ${{ inputs.simulator_os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +49,7 @@ jobs:
           name: iPhone-keyboard
           path: keyboard.png
   preview:
+    if: ${{ !inputs.simulator_only }}
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4

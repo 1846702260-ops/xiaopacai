@@ -315,6 +315,14 @@ class _StudioState extends State<Studio>
   Map identities = {};
   String wallpaper = '', portrait = '', memory = '';
   PetMood mood = PetMood.neutral;
+  int bubbleTone = 0;
+  double transitionScale = 1;
+  Color get bubbleColor {
+    if (bubbleTone == 0) return lime;
+    final c = Color(bubbleTone);
+    return daylight ? HSLColor.fromColor(c).withLightness(.27).toColor() : c;
+  }
+
   int direction = 0;
   int daily = -1;
   bool archived = false;
@@ -330,6 +338,8 @@ class _StudioState extends State<Studio>
     'haze': haze,
     'edgeSigma': edgeSigma,
     'radius': bubbleRadius,
+    'tone': bubbleTone,
+    'speed': transitionScale,
     'motion': motion,
     'wallpaper': wallpaper,
   };
@@ -342,6 +352,8 @@ class _StudioState extends State<Studio>
     haze = t['haze'];
     edgeSigma = t['edgeSigma'];
     bubbleRadius = t['radius'];
+    bubbleTone = t['tone'] ?? 0;
+    transitionScale = (t['speed'] ?? 1).toDouble();
     motion = t['motion'];
     wallpaper = t['wallpaper'];
   }
@@ -520,6 +532,8 @@ class _StudioState extends State<Studio>
         daily = data['daily'] ?? -1;
         themes = data['themes'] ?? [];
         edgeSigma = (data['edgeSigma'] ?? 5).toDouble();
+        bubbleTone = data['tone'] ?? 0;
+        transitionScale = (data['speed'] ?? 1).toDouble();
         bubbleRadius = (data['radius'] ?? 22).toDouble();
         guided = data['guided'] ?? data.isNotEmpty;
         if (!guided && !const bool.fromEnvironment('CI_SIMULATOR')) {
@@ -659,6 +673,8 @@ class _StudioState extends State<Studio>
         'themes': themes,
         'edgeSigma': edgeSigma,
         'radius': bubbleRadius,
+        'tone': bubbleTone,
+        'speed': transitionScale,
         'guided': guided,
         'spaces': spaces,
         if (items.isEmpty && !recording) 'newDraft': input.text,
@@ -938,7 +954,7 @@ class _StudioState extends State<Studio>
               decoration: mine && text.isEmpty
                   ? null
                   : mine
-                  ? glass(color: lime, radius: bubbleRadius)
+                  ? glass(color: bubbleColor, radius: bubbleRadius)
                   : digest
                   ? glass()
                   : null,
@@ -1881,6 +1897,30 @@ class _StudioState extends State<Studio>
                               : Image.asset(art, fit: BoxFit.cover),
                         ),
                       ),
+                    if (daylight && wallpaper.isEmpty && backdrop == 0)
+                      Positioned(
+                        top:
+                            math.max(
+                              310.0,
+                              MediaQuery.sizeOf(context).height * .65,
+                            ) -
+                            180,
+                        left: 0,
+                        right: 0,
+                        height: 181,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [ink.withValues(alpha: 0), ink],
+                                stops: const [0, .99],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     RepaintBoundary(
                       key: ValueKey(('content', section, archiveOpen)),
                       child: TweenAnimationBuilder<double>(
@@ -1892,11 +1932,16 @@ class _StudioState extends State<Studio>
                             motion &&
                                 !conserve &&
                                 !MediaQuery.disableAnimationsOf(context)
-                            ? const Duration(milliseconds: 235)
+                            ? Duration(
+                                milliseconds: (235 * transitionScale).round(),
+                              )
                             : Duration.zero,
                         curve: Curves.easeOutCubic,
                         builder: (_, v, child) => Transform.translate(
-                          offset: Offset(direction * 22 * (1 - v), 0),
+                          offset: Offset(
+                            direction * 22 * transitionScale * (1 - v),
+                            0,
+                          ),
                           child: Opacity(opacity: .68 + .32 * v, child: child),
                         ),
                         child: switch (section) {

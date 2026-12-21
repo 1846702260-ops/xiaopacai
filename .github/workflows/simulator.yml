@@ -46,6 +46,7 @@ jobs:
           flutter-version: '3.32.8'
           cache: true
       - run: swiftc ios/Runner/NanoMuseLogic.swift test/core.swift -o /tmp/check-core && /tmp/check-core
+      - run: swiftc ios/Runner/NanoMuseLogic.swift ios/Runner/PacaiCore.swift test/local_store.swift -o /tmp/store-test && /tmp/store-test
       - run: bash build.sh
       - uses: actions/upload-artifact@v4
         with:

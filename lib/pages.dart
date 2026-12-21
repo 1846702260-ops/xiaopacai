@@ -1327,6 +1327,6 @@ extension Pages on _StudioState {
           }),
           rowCard(Icons.add_comment_outlined, '新对话', '保留已有的会话记录', () => open()),
           gap,
-          Center(child: Text('小趴菜   v5.0.0 (14)', style: style(12, muted))),
+          Center(child: Text('小趴菜   v5.0.0 (15)', style: style(12, muted))),
         ]);
 }

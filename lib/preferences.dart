@@ -195,6 +195,32 @@ extension Preferences on _StudioState {
                   onChanged: (v) => set(() => glassOpacity = v),
                 ),
                 artwork(false),
+                Text('聊天气泡', style: style(14, muted)),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    for (final pair in const {
+                      0: '主题色',
+                      0xff8ce8ce: '薄荷',
+                      0xffb7cdff: '晴空',
+                      0xffffc2d3: '桃花',
+                    }.entries)
+                      ChoiceChip(
+                        label: Text(pair.value),
+                        selected: bubbleTone == pair.key,
+                        onSelected: (_) => set(() => bubbleTone = pair.key),
+                      ),
+                  ],
+                ),
+                gap,
+                Text('换页动效 · ${(100 * transitionScale).round()}%'),
+                Slider(
+                  value: transitionScale,
+                  min: 0,
+                  max: 1,
+                  divisions: 10,
+                  onChanged: (v) => set(() => transitionScale = v),
+                ),
                 Text('边缘磨砂 · ${edgeSigma.round()}'),
                 Slider(
                   value: edgeSigma,
@@ -474,7 +500,7 @@ extension Preferences on _StudioState {
               ]),
               Center(
                 child: Text(
-                  '小趴菜  v5.0.0 (14)  ·  Flutter',
+                  '小趴菜  v5.0.0 (15)  ·  Flutter',
                   style: style(12, muted),
                 ),
               ),

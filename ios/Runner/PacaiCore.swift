@@ -81,8 +81,10 @@ import SQLite3
         if db == nil {
             guard sqlite3_open(file.path,&db) == SQLITE_OK else {sqlite3_close(db);db=nil;return nil}
         }
-        guard (try? fm.setAttributes([.protectionKey:FileProtectionType.complete],ofItemAtPath:file.path)) != nil,
-              execute("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,json TEXT NOT NULL)") else {return nil}
+        #if os(iOS)
+        guard (try? fm.setAttributes([.protectionKey:FileProtectionType.complete],ofItemAtPath:file.path)) != nil else {return nil}
+        #endif
+        guard execute("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,json TEXT NOT NULL)") else {return nil}
         var stmt:OpaquePointer?
         guard sqlite3_prepare_v2(db,"SELECT json FROM state WHERE id=1",-1,&stmt,nil) == SQLITE_OK else{return nil}
         defer {sqlite3_finalize(stmt)}

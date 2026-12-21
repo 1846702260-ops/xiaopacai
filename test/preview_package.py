@@ -11,7 +11,7 @@ with ZipFile(ipa) as z:
     root = "Payload/Runner.app/"
     info = plistlib.loads(z.read(root + "Info.plist"))
     assert info["CFBundleShortVersionString"] == "5.0.0"
-    assert info["CFBundleVersion"] == "14"
+    assert info["CFBundleVersion"] == "15"
     assert info["CFBundleIdentifier"] == "com.xiaopacai.pocket"
     assert info["CADisableMinimumFrameDurationOnPhone"]
     assert root + "embedded.mobileprovision" not in z.namelist()

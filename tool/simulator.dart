@@ -18,6 +18,10 @@ Future<void> main() async {
 
   try {
     stage('boot');
+    final library = Directory('${Platform.environment['HOME']}/Library');
+    final legacy = File('${library.path}/pacai-v2.json');
+    if (!legacy.existsSync())
+      legacy.writeAsStringSync('{"guided":true,"history":[],"petName":"迁移检查"}');
     app.main();
     stage('binding');
     final binding = WidgetsBinding.instance;
@@ -32,6 +36,15 @@ Future<void> main() async {
     }
 
     visit(binding.rootElement!);
+    const bridge = MethodChannel('pocket');
+    final proposal = await bridge.invokeMapMethod(
+      'parseReply',
+      '```nanomuse-goal\n{"title":"周末计划","steps":["散步"],"due":"2030-02-10"}\n```',
+    );
+    if (proposal?['proposals']?.first['due'] != '2030-02-10')
+      throw StateError('Goal parse failed');
+    if (!File('${library.path}/pacai-v5.sqlite').existsSync())
+      throw StateError('Database missing');
     final box = editor!.findRenderObject() as RenderBox;
     final center = box.localToGlobal(box.size.center(Offset.zero));
     stage('tap');
@@ -49,7 +62,6 @@ Future<void> main() async {
       );
     final output = 'keyboard=${view.viewInsets.bottom / view.devicePixelRatio}';
     stage(output);
-    const bridge = MethodChannel('pocket');
     final id = 'sim-${DateTime.now().millisecondsSinceEpoch}';
     final fields = {
       'id': id,

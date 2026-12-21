@@ -151,6 +151,10 @@ extension Preferences on _StudioState {
                   models();
                 },
               ),
+              rowCard(Icons.devices_outlined, '我的设备', '运行位置与连接管理', () {
+                Navigator.pop(ctx);
+                devices();
+              }),
               if (fullEdition) ...[
                 rowCard(Icons.tune, '账户与高级设置', '模型、权限、网络与备份', () {
                   Navigator.pop(ctx);
@@ -451,7 +455,7 @@ extension Preferences on _StudioState {
               ]),
               Center(
                 child: Text(
-                  '小趴菜  v5.0.0 (13)  ·  Flutter',
+                  '小趴菜  v5.0.0 (14)  ·  Flutter',
                   style: style(12, muted),
                 ),
               ),

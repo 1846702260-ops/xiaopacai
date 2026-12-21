@@ -1,4 +1,5 @@
 #import "AppDelegate.h"
+#import "Runner-Swift.h"
 #import <UserNotifications/UserNotifications.h>
 #import "GeneratedPluginRegistrant.h"
 #import <AVFoundation/AVFoundation.h>
@@ -42,6 +43,9 @@
   __weak AppDelegate *weakSelf = self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        if ([call.method isEqual:@"parseReply"]) {
+          result([PacaiCore parseReply:call.arguments]);return;
+        }
         if ([call.method isEqual:@"recents"]) {
           [weakSelf recentMedia:result request:[call.arguments[@"request"] boolValue]];
           return;
@@ -411,6 +415,15 @@
       forHTTPHeaderField:@"Authorization"];
   NSMutableDictionary *body =
       [@{@"model" : c[@"model"], @"messages" : p[@"messages"]} mutableCopy];
+  if ([p[@"session"] isKindOfClass:NSString.class]) {
+    NSMutableArray *messages = [body[@"messages"] mutableCopy];
+    NSMutableDictionary *system = [messages.firstObject mutableCopy];
+    if ([system[@"role"] isEqual:@"system"]) {
+      system[@"content"] = [NSString stringWithFormat:@"%@\n%@",system[@"content"],[PacaiCore promptFor:p[@"session"]]];
+      messages[0] = system;
+      body[@"messages"] = messages;
+    }
+  }
   if ([p[@"options"] isKindOfClass:NSDictionary.class])
     [body addEntriesFromDictionary:p[@"options"]];
   if ([p[@"stream"] boolValue])
@@ -656,20 +669,16 @@
     return;
   }
   if ([action isEqual:@"persist"]) {
-    NSData *data = [p[@"json"] dataUsingEncoding:NSUTF8StringEncoding];
-    if (![data writeToFile:self.path
-                   options:NSDataWritingAtomic |
-                           NSDataWritingFileProtectionComplete
-                     error:nil])
-      [self emit:@"notice" value:@"本地保存失败"];
+    [PacaiCore save:p[@"json"] completion:^(BOOL ok){
+      if (!ok) [self emit:@"notice" value:@"无法写入本机数据库，请解锁并检查可用空间"];
+    }];
     return;
   }
   if ([action isEqual:@"restore"]) {
-    [self emit:@"history"
-         value:[NSString stringWithContentsOfFile:self.path
-                                         encoding:NSUTF8StringEncoding
-                                            error:nil]
-                   ?: @"{}"];
+    [PacaiCore restore:self.path completion:^(NSString *value){
+      if (value) [self emit:@"history" value:value];
+      else [self emit:@"notice" value:@"本机数据读取失败，已保护原始记录。请解锁后重启。"];
+    }];
     return;
   }
   NSString *a = p[@"action"];

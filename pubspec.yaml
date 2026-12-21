@@ -1,7 +1,7 @@
 name: pocket
 description: 小趴菜 Flutter iPhone client
 publish_to: none
-version: 5.0.0+13
+version: 5.0.0+14
 environment:
   sdk: '>=3.8.0 <4.0.0'
 dependencies:

@@ -160,6 +160,14 @@ extension Profiles on _StudioState {
       (c) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ListTile(
+            leading: const Icon(Icons.devices),
+            title: const Text('我的设备'),
+            onTap: () {
+              Navigator.pop(c);
+              devices();
+            },
+          ),
           if (fullEdition)
             ListTile(
               leading: Icon(Icons.auto_awesome_outlined, color: lime),

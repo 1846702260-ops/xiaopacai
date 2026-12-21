@@ -12,6 +12,7 @@ import 'network.dart';
 import 'nanomuse.dart';
 part 'preferences.dart';
 part 'models.dart';
+part 'devices.dart';
 part 'pages.dart';
 part 'chrome.dart';
 part 'photos.dart';
@@ -590,7 +591,21 @@ class _StudioState extends State<Studio>
           return;
         }
       case 'answer':
-        if (busy && !isMuse) finish(v);
+        if (busy && !isMuse) {
+          final stamp = token;
+          Map? parsed;
+          if (v is String && v.contains('```nanomuse-')) {
+            try {
+              parsed = await platform.invokeMapMethod('parseReply', v);
+            } on PlatformException {
+              parsed = null;
+            } on MissingPluginException {
+              parsed = null;
+            }
+          }
+          if (!mounted || !busy || stamp != token) return;
+          finish(parsed?['text'] ?? v, proposals: parsed?['proposals']);
+        }
       case 'error':
         busy = false;
         partial = '';
@@ -742,13 +757,14 @@ class _StudioState extends State<Studio>
     bottom();
   }
 
-  void finish(String text, {Data? metadata}) {
+  void finish(String text, {Data? metadata, List? proposals}) {
     mood = classifyMood(text);
     busy = false;
     partial = '';
     items.add({
       'role': 'assistant',
       'content': text,
+      if (proposals != null && proposals.isNotEmpty) 'proposals': proposals,
       if (metadata != null) 'meta': metadata,
       'digest': items.last['content'] == recap,
     });
@@ -767,6 +783,10 @@ class _StudioState extends State<Studio>
     }
     if (!museBound) {
       notice('请切回原 nanoMuse 连接或新建对话');
+      return;
+    }
+    if (current['gateway'] != null) {
+      notice('旧网关对话仅供查看，请新建旁聊');
       return;
     }
     if (current['request'] != null) {
@@ -841,6 +861,8 @@ class _StudioState extends State<Studio>
     }
     call('chat', {
       'stream': stream,
+      'session': current['localId'] ??= DateTime.now().microsecondsSinceEpoch
+          .toString(),
       'messages': messages,
       'options': optionsFor(config),
     });
@@ -910,6 +932,8 @@ class _StudioState extends State<Studio>
                     )
                   else if (!mine)
                     prose(text),
+                  for (final proposal in m['proposals'] ?? [])
+                    proposalCard(proposal),
                 ],
               ),
             ),
@@ -1276,6 +1300,7 @@ class _StudioState extends State<Studio>
                                 ),
                               ],
                               label('空间'),
+                              entry(Icons.devices_outlined, '我的设备', devices),
                               entry(Icons.hub_outlined, '连接器', models),
                               entry(
                                 Icons.auto_awesome_outlined,

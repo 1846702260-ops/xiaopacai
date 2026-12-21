@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -38,13 +38,14 @@ jobs:
           name: iPhone-keyboard
           path: keyboard.png
   preview:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.32.8'
           cache: true
+      - run: swiftc ios/Runner/NanoMuseLogic.swift test/core.swift -o /tmp/check-core && /tmp/check-core
       - run: bash build.sh
       - uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,16 @@
 # 小趴菜 · Linux Mint 后端
+## Mint 小主机 · Python 方案
+
+未安装 Docker 时选用 [mint-native.sh](../tool/mint-native.sh)。以下操作仅在家中小主机进行。无需修改 frp、防火墙或 VPS。请由普通用户运行，系统安装时由机主在本地授权 sudo，不要把密码或令牌发到聊天中。
+
+1. 运行 `bash mint-native.sh check`。检查系统 Python ≥ 3.11、虚拟环境支持、Git、sudo、systemd、8787 端口和已有文件。优先使用 /usr/bin/python3，缺少 ensurepip 时尝试使用当前 Python 的 pip 安装至独立环境。若二者都不可用，先通过 Mint 软件管理器安装 python3-venv。
+2. 检查通过后运行 `bash mint-native.sh install`。固定 nanoMuse 1.0.11 源码提交，依赖从 Python 软件源获取。先以普通用户构建，再用 sudo 安装到 /opt/pacai-mint。系统服务 pacai-mint.service 采用独立动态用户和严格审批模式，禁止访问家目录，内存上限 3 GiB，CPU 配额相当于两个核心。状态保存在 /var/lib/pacai-mint。暂未安装浏览器和可选通道扩展。
+3. 脚本在本机生成 /etc/pacai-mint.env，权限 600。保留 NANOMUSE_SERVER_TOKEN。用 sudoedit 在该文件另起三行设置 NANOMUSE_LLM_BASE_URL、NANOMUSE_LLM_MODEL 和 NANOMUSE_LLM_API_KEY，使用自己可用的 Chat Completions 接口。执行 `bash mint-native.sh restart`。仅安装服务不会自动获得模型权限。
+4. 运行 `bash mint-native.sh verify`。预期显示 OK。使用 `systemctl is-enabled pacai-mint.service` 和 `systemctl is-active pacai-mint.service` 检查状态。使用 `bash mint-native.sh stop` 停止并取消自启，保留数据。已安装时不要重复 install。未验证通过前不对外开放。
+5. 手机远程访问另需配置可信 HTTPS 入口并转发 Authorization。服务只监听 127.0.0.1:8787。禁止将 8787 明文暴露到公网。63390 仅供 SSH 使用。
+
+## 备选 Docker 方案 · 不与 Python 方案同时安装
+
 
 先在家中小主机以普通用户运行 `bash mint.sh check`。默认只读，检查系统、资源、Docker 和本机端口。不收集密钥和聊天内容。先返回检查结果，暂不安装。
 

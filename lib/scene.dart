@@ -1,28 +1,37 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-const ink = Color(0xff090e10),
-    muted = Color(0xffa2acae),
-    panel = Color(0xff161d20),
-    rim = Color(0x1cffffff);
+final appearance = ValueNotifier<int>(0);
+bool daylight = false;
+Color get ink => daylight ? const Color(0xfff5f7fa) : const Color(0xff090e10);
+Color get foregroundInk => daylight ? const Color(0xff192328) : Colors.white;
+Color get muted => daylight ? const Color(0xff50606b) : const Color(0xffa2acae);
+Color get panel => daylight ? Colors.white : const Color(0xff161d20);
+Color get rim => daylight ? const Color(0x20002030) : const Color(0x1cffffff);
 final accent = ValueNotifier<Color>(const Color(0xffd8fc88));
-Color get lime => accent.value;
+Color get lime {
+  if (!daylight) return accent.value;
+  final h = HSLColor.fromColor(accent.value);
+  return h.withLightness(.27).withSaturation(.57).toColor();
+}
+
+double glassOpacity = 1;
 const art = 'assets/aurora.png';
 const gap = SizedBox(height: 16);
 TextStyle style(
   double size, [
-  Color color = Colors.white,
+  Color? color,
   FontWeight weight = FontWeight.w400,
 ]) => TextStyle(
   fontSize: size,
-  color: color,
+  color: color ?? foregroundInk,
   fontWeight: weight,
   height: 1.36,
   letterSpacing: .2,
 );
-BoxDecoration glass({Color color = panel, double radius = 24}) => BoxDecoration(
+BoxDecoration glass({Color? color, double radius = 24}) => BoxDecoration(
   borderRadius: BorderRadius.circular(radius),
-  color: color,
+  color: color ?? panel,
   border: Border.all(color: rim),
 );
 Widget round(
@@ -35,14 +44,18 @@ Widget round(
   width: size,
   height: size,
   decoration: glass(
-    color: bright ? lime : const Color(0x99202929),
+    color: bright
+        ? lime
+        : daylight
+        ? const Color(0xcaffffff)
+        : const Color(0x99202929),
     radius: size,
   ),
   child: IconButton(
     tooltip: label,
     onPressed: tap,
     padding: EdgeInsets.zero,
-    icon: Icon(icon, color: bright ? ink : Colors.white, size: size * .51),
+    icon: Icon(icon, color: bright ? ink : foregroundInk, size: size * .51),
   ),
 );
 
@@ -99,13 +112,13 @@ class _AuroraState extends State<Aurora> with SingleTickerProviderStateMixin {
               : const Alignment(0, -.36),
         ),
         RepaintBoundary(child: CustomPaint(painter: Fireflies(anim))),
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Color(0xbb02070a),
+                const Color(0xbb02070a),
                 Colors.transparent,
                 Colors.transparent,
                 ink,
@@ -208,9 +221,9 @@ class Mood extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                       title,
-                      style: style(16, Colors.white, FontWeight.w600),
+                      style: style(16, foregroundInk, FontWeight.w600),
                     ),
-                    if (!compact) Text(sub, style: style(12, Colors.white70)),
+                    if (!compact) Text(sub, style: style(12, muted)),
                   ],
                 ),
               ),

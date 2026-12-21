@@ -154,6 +154,8 @@ extension PersonalDevices on _StudioState {
           Text(goal ? '目标建议' : '记忆建议', style: style(13, lime)),
           const SizedBox(height: 6),
           Text(title, style: style(16)),
+          if (proposal['due'] != null)
+            Text('截止 ${proposal['due']}', style: style(13, muted)),
           for (final step in steps) Text('· $step', style: style(14, muted)),
           const SizedBox(height: 10),
           OutlinedButton(
@@ -172,6 +174,7 @@ extension PersonalDevices on _StudioState {
                               .reversed) {
                         todos.insert(0, {
                           'text': text,
+                          if (proposal['due'] != null) 'due': proposal['due'],
                           'done': false,
                           'date': DateTime.now().toIso8601String().substring(
                             0,

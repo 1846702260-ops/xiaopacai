@@ -1,13 +1,13 @@
 import Foundation
 import SQLite3
 
-@objc(PacaiCore) final class PacaiCore: NSObject {
-    @objc(promptFor:) static func prompt(_ session: String) -> String {
+@objc(PacaiCore) public final class PacaiCore: NSObject {
+    @objc(promptFor:) public static func prompt(_ session: String) -> String {
         // Do not persist user text, secrets or memory in UserDefaults.
         NanoMuseSessionAddenda.add(session: session, tag: "structured", text: """
         当前日期为 \(NanoMuseDay.key())。仅当用户明确要求建立目标或计划时，
         在简短回复后给出一个 ```nanomuse-goal 代码块，换行写 JSON
-        {"title":"目标","steps":["第一步","第二步"]}，换行用三个反引号结束。
+        {"title":"目标","steps":["第一步","第二步"]}，换行用三个反引号结束。用户指定截止日期时用 due 字段，格式为 yyyy-MM-dd。
         用户明确要求记住内容时使用 nanomuse-memory 块，字段为 content。
         这些只是供用户确认的建议，不要声称已经执行。
         """, turns: 1)
@@ -16,7 +16,7 @@ import SQLite3
         return value
     }
 
-    @objc(parseReply:) static func parseReply(_ text: String) -> NSDictionary {
+    @objc(parseReply:) public static func parseReply(_ text: String) -> NSDictionary {
         var proposals = [[String: Any]]()
         var prose = [String]()
         for part in NanoMuseFences.pieces(text) {
@@ -26,7 +26,9 @@ import SQLite3
                 if let data = raw.data(using:.utf8),
                    let obj = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any] {
                     if kind == "goal", let goal = NanoMuseGoal.from(block: obj)?.goal {
-                        proposals.append(["kind":kind, "title":goal.title, "steps":goal.steps.map { $0.text }])
+                        var record:[String:Any] = ["kind":kind, "title":goal.title, "steps":goal.steps.map { $0.text }]
+                        if let due=goal.due {record["due"]=due}
+                        proposals.append(record)
                         continue
                     }
                     if kind == "memory", let note = obj["content"] as? String, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -38,6 +40,18 @@ import SQLite3
             }
         }
         return ["text": proposals.isEmpty ? text : prose.joined(separator:"\n\n"), "proposals": proposals]
+    }
+
+    @objc(deadline:) public static func deadline(_ rows: [[String:Any]]) -> NSDictionary? {
+        let goals = rows.enumerated().compactMap { index, item -> NanoMuseGoal? in
+            guard item["done"] as? Bool != true, let due=item["due"] as? String, let text=item["text"] as? String else {return nil}
+            var goal=NanoMuseGoal(title:text)
+            goal.id=String(index)
+            goal.changeDue(to:due)
+            return goal
+        }
+        guard let next=NanoMuseGoalDeadline.next(in:goals,at:Date()) else{return nil}
+        return ["title":next.goal.title,"days":next.daysAway]
     }
 
     private static let queue = DispatchQueue(label:"pacai.v5.storage", qos:.utility)
@@ -54,7 +68,7 @@ import SQLite3
             sqlite3_bind_text(stmt,1,ptr,-1,unsafeBitCast(-1,to:sqlite3_destructor_type.self)) == SQLITE_OK && sqlite3_step(stmt) == SQLITE_DONE
         }
     }
-    @objc(restore:completion:) static func restore(_ path:String, completion:@escaping (String?)->Void) {
+    @objc(restore:completion:) public static func restore(_ path:String, completion:@escaping (String?)->Void) {
         queue.async {
             let json=read(path)
             ready = json != nil
@@ -86,7 +100,7 @@ import SQLite3
         guard let obj = (try? JSONSerialization.jsonObject(with:Data(text.utf8))) as? [String:Any] else{return false}
         return obj["history"] == nil || obj["history"] is [[String:Any]]
     }
-    @objc(save:completion:) static func save(_ text:String, completion:@escaping (Bool)->Void){
+    @objc(save:completion:) public static func save(_ text:String, completion:@escaping (Bool)->Void){
         queue.async {
             let ok=ready && write(text)
             DispatchQueue.main.async {completion(ok)}

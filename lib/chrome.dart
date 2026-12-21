@@ -30,11 +30,17 @@ class _EdgeGlass extends StatelessWidget {
             gradient: LinearGradient(
               begin: top ? Alignment.topCenter : Alignment.bottomCenter,
               end: top ? Alignment.bottomCenter : Alignment.topCenter,
-              colors: const [
-                Color(0x99000000),
-                Color(0x57000000),
-                Color(0x00000000),
-              ],
+              colors: daylight
+                  ? const [
+                      Color(0xcaeff5fa),
+                      Color(0x76eff5fa),
+                      Color(0x00eff5fa),
+                    ]
+                  : const [
+                      Color(0x99000000),
+                      Color(0x57000000),
+                      Color(0x00000000),
+                    ],
               stops: const [0, .48, 1],
             ),
           ),
@@ -130,10 +136,12 @@ extension ActionMenu on _StudioState {
                             offset: Offset(0, 10),
                           ),
                         ],
-                        gradient: const LinearGradient(
+                        gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [Color(0xfa303438), Color(0xfa17191b)],
+                          colors: daylight
+                              ? const [Colors.white, Color(0xfaf1f3f6)]
+                              : const [Color(0xfa303438), Color(0xfa17191b)],
                         ),
                       ),
                       child: SingleChildScrollView(
@@ -165,7 +173,7 @@ extension ActionMenu on _StudioState {
                                         Icon(
                                           icon,
                                           size: 20,
-                                          color: i == 0 ? lime : Colors.white,
+                                          color: i == 0 ? lime : foregroundInk,
                                         ),
                                         const SizedBox(width: 14),
                                         Expanded(

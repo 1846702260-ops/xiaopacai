@@ -255,7 +255,7 @@ extension Profiles on _StudioState {
             ListTile(
               leading: Icon(
                 i == 0 ? Icons.hub_outlined : Icons.auto_awesome_outlined,
-                color: i == 0 ? lime : Colors.white70,
+                color: i == 0 ? lime : muted,
               ),
               contentPadding: EdgeInsets.zero,
               title: Text(p.$1),
@@ -586,7 +586,7 @@ extension Profiles on _StudioState {
                 ),
               if (routes.isNotEmpty) ...[
                 Material(
-                  color: Colors.white.withValues(alpha: .055),
+                  color: foregroundInk.withValues(alpha: .055),
                   borderRadius: BorderRadius.circular(18),
                   clipBehavior: Clip.antiAlias,
                   child: Column(
@@ -606,7 +606,10 @@ extension Profiles on _StudioState {
                           ),
                           title: Text(
                             id,
-                            style: style(15, id == model ? lime : Colors.white),
+                            style: style(
+                              15,
+                              id == model ? lime : foregroundInk,
+                            ),
                           ),
                           onTap: loading ? null : () => selectId(id),
                         ),
@@ -624,7 +627,7 @@ extension Profiles on _StudioState {
                 model = v;
                 if (routes.isNotEmpty) discovery = '已获取 ${routes.length} 个模型';
               }, hint: '从列表选择或手动输入'),
-              Text('思考强度', style: style(15, Colors.white, FontWeight.w600)),
+              Text('思考强度', style: style(15, foregroundInk, FontWeight.w600)),
               Wrap(
                 spacing: 7,
                 children: [

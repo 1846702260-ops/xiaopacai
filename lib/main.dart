@@ -31,43 +31,59 @@ class Pocket extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<Color>(
     valueListenable: accent,
-    builder: (context, color, _) => MaterialApp(
-      navigatorObservers: [shellObserver],
-      debugShowCheckedModeBanner: false,
-      title: '小趴菜',
-      locale: const Locale.fromSubtags(
-        languageCode: 'zh',
-        scriptCode: 'Hans',
-        countryCode: 'CN',
-      ),
-      supportedLocales: const [
-        Locale.fromSubtags(
-          languageCode: 'zh',
-          scriptCode: 'Hans',
-          countryCode: 'CN',
-        ),
-      ],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: ink,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: lime,
-          brightness: Brightness.dark,
-          primary: lime,
-          surface: panel,
-        ),
-        useMaterial3: true,
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white.withValues(alpha: .055),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: BorderSide.none,
+    builder: (context, color, _) => ValueListenableBuilder<int>(
+      valueListenable: appearance,
+      builder: (context, mode, _) {
+        daylight =
+            mode == 1 ||
+            (mode == 2 &&
+                MediaQuery.platformBrightnessOf(context) == Brightness.light);
+        final scheme = daylight ? Brightness.light : Brightness.dark;
+        return MaterialApp(
+          builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: daylight
+                ? SystemUiOverlayStyle.dark
+                : SystemUiOverlayStyle.light,
+            child: child!,
           ),
-        ),
-      ),
-      home: Studio(discovery: discovery),
+          navigatorObservers: [shellObserver],
+          debugShowCheckedModeBanner: false,
+          title: '小趴菜',
+          locale: const Locale.fromSubtags(
+            languageCode: 'zh',
+            scriptCode: 'Hans',
+            countryCode: 'CN',
+          ),
+          supportedLocales: const [
+            Locale.fromSubtags(
+              languageCode: 'zh',
+              scriptCode: 'Hans',
+              countryCode: 'CN',
+            ),
+          ],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: ThemeData(
+            brightness: scheme,
+            scaffoldBackgroundColor: ink,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: lime,
+              brightness: scheme,
+              primary: lime,
+              surface: panel,
+            ),
+            useMaterial3: true,
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: foregroundInk.withValues(alpha: .055),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          home: Studio(discovery: discovery),
+        );
+      },
     ),
   );
 }
@@ -306,7 +322,9 @@ class _StudioState extends State<Studio>
   double edgeSigma = 5, bubbleRadius = 22;
   bool guided = false;
   Map<String, dynamic> themeSnapshot() => {
-    'color': lime.toARGB32(),
+    'appearance': appearance.value,
+    'opacity': glassOpacity,
+    'color': accent.value.toARGB32(),
     'bg': backdrop,
     'font': font,
     'haze': haze,
@@ -316,6 +334,8 @@ class _StudioState extends State<Studio>
     'wallpaper': wallpaper,
   };
   void applyTheme(Map t) {
+    appearance.value = t['appearance'] ?? 0;
+    glassOpacity = (t['opacity'] ?? 1).toDouble();
     accent.value = Color(t['color']);
     backdrop = t['bg'];
     font = t['font'];
@@ -460,7 +480,7 @@ class _StudioState extends State<Studio>
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          backgroundColor: const Color(0xff30393d),
+          backgroundColor: daylight ? Colors.white : const Color(0xff30393d),
           margin: const EdgeInsets.fromLTRB(18, 4, 18, 98),
           content: Text(
             msg,
@@ -560,6 +580,8 @@ class _StudioState extends State<Studio>
         petSize = (data['petSize'] ?? 66).toDouble();
         haze = (data['haze'] ?? 1).toDouble();
         petName = data['petName'] ?? '小趴菜';
+        appearance.value = data['appearance'] ?? 0;
+        glassOpacity = (data['opacity'] ?? 1).toDouble();
         accent.value = Color(data['accent'] ?? 0xffd8fc88);
         plays = data['plays'] ?? 0;
         stream = data['stream'] ?? true;
@@ -659,7 +681,9 @@ class _StudioState extends State<Studio>
         'petName': petName,
         'backdrop': backdrop,
         'haze': haze,
-        'accent': lime.toARGB32(),
+        'appearance': appearance.value,
+        'opacity': glassOpacity,
+        'accent': accent.value.toARGB32(),
         'persona': persona,
         'auto': auto,
         'stream': stream,
@@ -956,7 +980,7 @@ class _StudioState extends State<Studio>
                         style: style(12, muted),
                       ),
                     ),
-                    const Icon(Icons.chevron_right, size: 15, color: muted),
+                    Icon(Icons.chevron_right, size: 15, color: muted),
                   ],
                 ),
               ),
@@ -970,7 +994,7 @@ class _StudioState extends State<Studio>
                     Clipboard.setData(ClipboardData(text: text));
                     notice('已复制');
                   },
-                  icon: const Icon(Icons.copy_rounded, size: 17, color: muted),
+                  icon: Icon(Icons.copy_rounded, size: 17, color: muted),
                 ),
                 IconButton(
                   tooltip: '朗读',
@@ -986,7 +1010,7 @@ class _StudioState extends State<Studio>
                 IconButton(
                   tooltip: '收藏或引用',
                   onPressed: () => messageMenu(m),
-                  icon: const Icon(Icons.more_horiz, color: muted, size: 21),
+                  icon: Icon(Icons.more_horiz, color: muted, size: 21),
                 ),
                 if (n == items.length - 1 &&
                     !busy &&
@@ -997,7 +1021,7 @@ class _StudioState extends State<Studio>
                       items.removeLast();
                       reply();
                     },
-                    icon: const Icon(Icons.refresh, size: 20, color: muted),
+                    icon: Icon(Icons.refresh, size: 20, color: muted),
                   ),
               ],
             ),
@@ -1017,7 +1041,7 @@ class _StudioState extends State<Studio>
       if (busy)
         return Text(
           partial.isEmpty ? '✦  正在思考…' : partial,
-          style: style(font, partial.isEmpty ? lime : Colors.white),
+          style: style(font, partial.isEmpty ? lime : foregroundInk),
         );
       if (items.last['role'] == 'user' &&
           museBound &&
@@ -1148,7 +1172,7 @@ class _StudioState extends State<Studio>
                           onPressed: chooseModel,
                           icon: Icon(
                             Icons.layers_outlined,
-                            color: online ? lime : Colors.white70,
+                            color: online ? lime : muted,
                             size: 21,
                           ),
                         ),
@@ -1160,10 +1184,10 @@ class _StudioState extends State<Studio>
                             height: 44,
                           ),
                           onPressed: mic,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.mic_none_rounded,
                             size: 21,
-                            color: Colors.white70,
+                            color: muted,
                           ),
                         ),
                       if (busy || recording || ready)
@@ -1221,7 +1245,7 @@ class _StudioState extends State<Studio>
       contentPadding: const EdgeInsets.symmetric(horizontal: 9),
       minTileHeight: 43,
       selected: selected,
-      selectedColor: Colors.white,
+      selectedColor: foregroundInk,
       selectedTileColor: Colors.white10,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       leading: Icon(icon, size: 22),
@@ -1250,7 +1274,9 @@ class _StudioState extends State<Studio>
             enabled: !conserve,
             filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
             child: Material(
-              color: const Color(0x99040709),
+              color: daylight
+                  ? const Color(0xd9edf3f6)
+                  : const Color(0x99040709),
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(14, 8, 12, 4),
@@ -1267,12 +1293,16 @@ class _StudioState extends State<Studio>
                                 petName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: style(24, Colors.white, FontWeight.w600),
+                                style: style(
+                                  24,
+                                  foregroundInk,
+                                  FontWeight.w600,
+                                ),
                               ),
                             ),
-                            const Icon(
+                            Icon(
                               Icons.keyboard_arrow_down_rounded,
-                              color: Colors.white,
+                              color: foregroundInk,
                             ),
                           ],
                         ),
@@ -1589,7 +1619,7 @@ class _StudioState extends State<Studio>
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: style(22, Colors.white, FontWeight.w600),
+                    style: style(22, foregroundInk, FontWeight.w600),
                   ),
                 ),
                 trailing?.call(c) ??
@@ -1679,7 +1709,7 @@ class _StudioState extends State<Studio>
           children: [
             Text(
               '$petName · 语音对话',
-              style: style(18, Colors.white, FontWeight.w600),
+              style: style(18, foregroundInk, FontWeight.w600),
             ),
             const Spacer(flex: 3),
             if (recording || busy || speaking >= 0) const VoicePulse(),
@@ -1789,17 +1819,24 @@ class _StudioState extends State<Studio>
                   fit: StackFit.expand,
                   children: [
                     ColoredBox(
-                      color: [
-                        ink,
-                        Colors.black,
-                        const Color(0xff0d0c19),
-                        const Color(0xff101722),
-                      ][backdrop],
+                      color: daylight
+                          ? [
+                              ink,
+                              Colors.white,
+                              const Color(0xfff2effb),
+                              const Color(0xffe9f3fa),
+                            ][backdrop]
+                          : [
+                              ink,
+                              Colors.black,
+                              const Color(0xff0d0c19),
+                              const Color(0xff101722),
+                            ][backdrop],
                     ),
                     if (wallpaper.isNotEmpty)
                       Positioned.fill(
                         child: Opacity(
-                          opacity: .42,
+                          opacity: daylight ? .19 : .42,
                           child: Image(
                             image: source(wallpaper),
                             fit: BoxFit.cover,
@@ -1817,6 +1854,7 @@ class _StudioState extends State<Studio>
                         ),
                         child: Opacity(
                           opacity:
+                              (daylight ? .18 : 1.0) *
                               haze *
                               (section == 0 && items.isEmpty
                                   ? .88

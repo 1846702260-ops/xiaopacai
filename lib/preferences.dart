@@ -175,6 +175,25 @@ extension Preferences on _StudioState {
                 ], modal: ctx),
               ],
               group('外观主题', [
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final (i, title) in ['深色', '浅色', '跟随系统'].indexed)
+                      ChoiceChip(
+                        label: Text(title),
+                        selected: appearance.value == i,
+                        onSelected: (_) => set(() => appearance.value = i),
+                      ),
+                  ],
+                ),
+                gap,
+                Text('玻璃不透明度 · ${(glassOpacity * 100).round()}%'),
+                Slider(
+                  value: glassOpacity,
+                  min: .6,
+                  max: 1.0,
+                  onChanged: (v) => set(() => glassOpacity = v),
+                ),
                 artwork(false),
                 Text('边缘磨砂 · ${edgeSigma.round()}'),
                 Slider(
@@ -240,8 +259,8 @@ extension Preferences on _StudioState {
                         icon: CircleAvatar(
                           radius: 15,
                           backgroundColor: Color(v),
-                          child: lime == Color(v)
-                              ? const Icon(Icons.check, size: 18, color: ink)
+                          child: accent.value == Color(v)
+                              ? Icon(Icons.check, size: 18, color: ink)
                               : null,
                         ),
                       ),
@@ -334,7 +353,7 @@ extension Preferences on _StudioState {
                 ),
                 Row(
                   children: [
-                    const Icon(Icons.text_fields, color: muted),
+                    Icon(Icons.text_fields, color: muted),
                     Expanded(
                       child: Slider(
                         value: font,

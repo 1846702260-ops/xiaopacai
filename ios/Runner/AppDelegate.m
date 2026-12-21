@@ -43,6 +43,9 @@
   __weak AppDelegate *weakSelf = self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+        if ([call.method isEqual:@"deadline"]) {
+          result([PacaiCore deadline:call.arguments]);return;
+        }
         if ([call.method isEqual:@"parseReply"]) {
           result([PacaiCore parseReply:call.arguments]);return;
         }

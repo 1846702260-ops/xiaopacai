@@ -7,6 +7,10 @@ import Foundation
         precondition(goal.steps.count == 3 && goal.checkHour == 8 && goal.checkMinute == 30)
         precondition(NanoMuseGoal.from(block:["title":" "]) == nil)
         precondition(NanoMuseFences.strip("ok\n"+text) == "ok")
+        precondition(NanoMuseGoalDeadline.date("2026-02-29") == nil)
+        var today = goal
+        today.changeDue(to: NanoMuseGoalDeadline.key(Date()))
+        precondition(NanoMuseGoalDeadline.next(in: [today], at: Date())?.daysAway == 0)
         let key = UUID().uuidString
         NanoMuseSessionAddenda.add(session:key,tag:"test",text:"测试",turns:1)
         precondition(NanoMuseSessionAddenda.forPrompt(session:key) == "测试")

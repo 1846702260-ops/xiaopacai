@@ -20,9 +20,18 @@ Widget frost(Widget child, {double radius = 30, bool editor = false}) =>
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: editor
-                    ? const [Color(0x84353539), Color(0x83232325)]
-                    : [const Color(0x80383a3c), const Color(0x73181a1d)],
+                colors:
+                    (daylight
+                            ? const [Color(0xdeffffff), Color(0xbeeef3f8)]
+                            : editor
+                            ? const [Color(0x84353539), Color(0x83232325)]
+                            : const [Color(0x80383a3c), Color(0x73181a1d)])
+                        .map(
+                          (c) => c.withValues(
+                            alpha: (c.a * glassOpacity).clamp(0, 1),
+                          ),
+                        )
+                        .toList(),
               ),
             ),
             child: child,
@@ -136,7 +145,7 @@ extension Pages on _StudioState {
                         petName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: style(15, Colors.white, FontWeight.w600),
+                        style: style(15, foregroundInk, FontWeight.w600),
                       ),
                     ),
                   ),
@@ -188,7 +197,7 @@ extension Pages on _StudioState {
     child: Row(
       children: [
         Expanded(
-          child: Text(s, style: style(17, Colors.white, FontWeight.w600)),
+          child: Text(s, style: style(17, foregroundInk, FontWeight.w600)),
         ),
         if (action != null) TextButton(onPressed: tap, child: Text(action)),
       ],
@@ -204,10 +213,10 @@ extension Pages on _StudioState {
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 9),
     child: Material(
-      color: const Color(0xb51a2023),
+      color: daylight ? const Color(0xcaffffff) : const Color(0xb51a2023),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(21),
-        side: const BorderSide(color: rim),
+        side: BorderSide(color: rim),
       ),
       child: ListTile(
         onTap: tap,
@@ -225,7 +234,7 @@ extension Pages on _StudioState {
           title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: style(15, Colors.white, FontWeight.w600),
+          style: style(15, foregroundInk, FontWeight.w600),
         ),
         subtitle: sub.isEmpty
             ? null
@@ -235,8 +244,7 @@ extension Pages on _StudioState {
                 overflow: TextOverflow.ellipsis,
                 style: style(12, muted),
               ),
-        trailing:
-            end ?? const Icon(Icons.chevron_right, color: muted, size: 18),
+        trailing: end ?? Icon(Icons.chevron_right, color: muted, size: 18),
       ),
     ),
   );
@@ -245,9 +253,9 @@ extension Pages on _StudioState {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: style(27, Colors.white, FontWeight.w700)),
+        Text(title, style: style(27, foregroundInk, FontWeight.w700)),
         const SizedBox(height: 7),
-        Text(sub, style: style(14, Colors.white70)),
+        Text(sub, style: style(14, muted)),
       ],
     ),
   );
@@ -276,7 +284,7 @@ extension Pages on _StudioState {
                           text: span,
                           style: style(
                             line.startsWith('#') ? font + 2 : font,
-                            Colors.white,
+                            foregroundInk,
                             j.isOdd || line.startsWith('#')
                                 ? FontWeight.w700
                                 : FontWeight.w400,
@@ -356,7 +364,7 @@ extension Pages on _StudioState {
       key: const PageStorageKey("welcome"),
       padding: EdgeInsets.fromLTRB(20, insetTop + 24, 20, chatEnd),
       children: [
-        Text('$greeting。', style: style(31, Colors.white, FontWeight.w600)),
+        Text('$greeting。', style: style(31, foregroundInk, FontWeight.w600)),
         Text('今天想做点什么？', style: style(26, lime, FontWeight.w600)),
         const SizedBox(height: 28),
         frost(
@@ -372,7 +380,7 @@ extension Pages on _StudioState {
                     Expanded(
                       child: Text(
                         online ? profileLabel(config) : '从这里开始',
-                        style: style(16, Colors.white, FontWeight.w600),
+                        style: style(16, foregroundInk, FontWeight.w600),
                       ),
                     ),
                     IconButton(
@@ -388,7 +396,7 @@ extension Pages on _StudioState {
                       : online
                       ? '已保存连接 · 思考强度${effortNames[config["effort"] ?? "auto"]}'
                       : '连接模型，开始第一段对话。',
-                  style: style(13, Colors.white70),
+                  style: style(13, muted),
                 ),
                 gap,
                 Row(
@@ -460,7 +468,7 @@ extension Pages on _StudioState {
     summaryText(c['items'].last),
     () => open(c as Data),
     end: IconButton(
-      icon: const Icon(Icons.edit_outlined, size: 17, color: muted),
+      icon: Icon(Icons.edit_outlined, size: 17, color: muted),
       onPressed: () => editText(
         '重命名会话',
         c['title'] ?? summaryText(c['items'][0]),
@@ -538,6 +546,37 @@ extension Pages on _StudioState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SelectableText(item['text'], style: style(16)),
+          if (store == todos)
+            ListTile(
+              leading: const Icon(Icons.event_outlined),
+              title: Text(item['due'] ?? '设置截止日期'),
+              trailing: item['due'] == null
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      tooltip: '移除截止日期',
+                      onPressed: () {
+                        item.remove('due');
+                        Navigator.pop(c);
+                        persist();
+                        refresh();
+                      },
+                    ),
+              onTap: () async {
+                final date = await showDatePicker(
+                  context: c,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(2200),
+                  initialDate: DateTime.now(),
+                );
+                if (date != null && c.mounted) {
+                  item['due'] = date.toIso8601String().substring(0, 10);
+                  Navigator.pop(c);
+                  persist();
+                  refresh();
+                }
+              },
+            ),
           gap,
           if (fullEdition)
             ListTile(
@@ -845,10 +884,11 @@ extension Pages on _StudioState {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     decoration: done ? TextDecoration.lineThrough : null,
-                    color: done ? muted : Colors.white,
+                    color: done ? muted : foregroundInk,
                   ),
                 ),
                 trailing: const Icon(Icons.more_horiz),
+                subtitle: m['due'] == null ? null : Text('截止 ${m["due"]}'),
                 onTap: () => itemMenu(todos, m),
               ),
             ),
@@ -869,6 +909,25 @@ extension Pages on _StudioState {
         ];
     return surface([
       headline('动态', '本机对话与目标进展'),
+      if (todos.any((t) => t['due'] != null))
+        FutureBuilder<Map?>(
+          future: _StudioState.platform.invokeMapMethod('deadline', todos),
+          builder: (c, snap) {
+            final next = snap.data;
+            if (next == null) return const SizedBox.shrink();
+            final days = next['days'] as int;
+            return rowCard(
+              Icons.calendar_month_outlined,
+              days == 0
+                  ? '今天到期'
+                  : days == 1
+                  ? '明天到期'
+                  : '已逾期 ${-days} 天',
+              next['title'],
+              () => jump(3),
+            );
+          },
+        ),
       if (fullEdition) nativeLinks(['feed', 'devices', 'usage']),
       if (isMuse) museCard('feed'),
       SegmentedButton<int>(
@@ -898,7 +957,7 @@ extension Pages on _StudioState {
                   e.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: style(18, Colors.white, FontWeight.w600),
+                  style: style(18, foregroundInk, FontWeight.w600),
                 ),
                 subtitle: Text(
                   e.text,
@@ -925,7 +984,7 @@ extension Pages on _StudioState {
                   ),
                 ],
               ),
-              const Divider(color: rim),
+              Divider(color: rim),
             ],
           ),
       ] else ...[
@@ -1149,7 +1208,7 @@ extension Pages on _StudioState {
               Expanded(
                 child: Text(
                   '资源库',
-                  style: style(26, Colors.white, FontWeight.bold),
+                  style: style(26, foregroundInk, FontWeight.bold),
                 ),
               ),
               TextButton(onPressed: settings, child: const Text('设置')),

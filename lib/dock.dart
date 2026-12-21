@@ -173,8 +173,8 @@ class PacaiDockState extends State<PacaiDock> {
                                                     : symbols[index],
                                                 size: 24,
                                                 color: preview == index
-                                                    ? Colors.white
-                                                    : Colors.white70,
+                                                    ? foregroundInk
+                                                    : muted,
                                               ),
                                       ),
                                     ),
@@ -199,11 +199,12 @@ class PacaiDockState extends State<PacaiDock> {
 class _TabGlyph extends CustomPainter {
   final int index;
   final bool active;
-  const _TabGlyph(this.index, this.active);
+  final bool light = daylight;
+  _TabGlyph(this.index, this.active);
   @override
   void paint(Canvas c, Size size) {
     final paint = Paint()
-      ..color = active ? Colors.white : const Color(0xaaffffff)
+      ..color = active ? foregroundInk : muted
       ..style = active ? PaintingStyle.fill : PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round
@@ -245,5 +246,5 @@ class _TabGlyph extends CustomPainter {
 
   @override
   bool shouldRepaint(_TabGlyph old) =>
-      old.active != active || old.index != index;
+      old.light != light || old.active != active || old.index != index;
 }

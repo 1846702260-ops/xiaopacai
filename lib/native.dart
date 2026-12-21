@@ -259,13 +259,9 @@ extension LocalMuse on _StudioState {
                         for (final (id, icon, name) in group.value)
                           ListTile(
                             key: ValueKey('native-$id'),
-                            leading: Icon(
-                              icon,
-                              color: Colors.white70,
-                              size: 21,
-                            ),
+                            leading: Icon(icon, color: muted, size: 21),
                             title: Text(name, style: style(15)),
-                            trailing: const Icon(
+                            trailing: Icon(
                               Icons.chevron_right,
                               size: 18,
                               color: muted,

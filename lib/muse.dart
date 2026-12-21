@@ -344,7 +344,7 @@ extension MuseFeatures on _StudioState {
     }
 
     Future<Packet> loadModel() async => (await client()).serverModel();
-    late Future<Packet> snapshot = loadModel();
+    Future<Packet>? snapshot;
     bool working = false;
     String message = '';
     bool failed = false;
@@ -395,7 +395,7 @@ extension MuseFeatures on _StudioState {
           }
 
           return FutureBuilder<Packet>(
-            future: snapshot,
+            future: snapshot ??= loadModel(),
             builder: (c, state) {
               final data = state.data;
               final pending = state.connectionState != ConnectionState.done;
@@ -415,7 +415,7 @@ extension MuseFeatures on _StudioState {
                         onPressed: working || pending
                             ? null
                             : () => update(() {
-                                snapshot = loadModel();
+                                snapshot = null;
                                 message = '';
                               }),
                         icon: const Icon(Icons.refresh),

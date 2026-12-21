@@ -179,6 +179,36 @@ void main() {
     await press(find.byTooltip('切换模型'));
     expect(find.textContaining('视觉'), findsOneWidget);
     await press(find.byIcon(Icons.close).last);
+    const home = {
+      'id': 'home',
+      'mode': 'nano',
+      'url': 'https://mint.invalid',
+      'model': 'nanoMuse',
+    };
+    await native('config', {
+      ...home,
+      'profiles': [
+        home,
+        {
+          'id': 'personal',
+          'mode': 'chat',
+          'model': 'phone-model',
+          'url': 'https://provider.invalid/v1/chat/completions',
+        },
+      ],
+    });
+    await press(find.byTooltip('切换模型'));
+    await press(find.text('小主机默认模型'));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('请填写 nanoMuse 服务令牌'), findsOneWidget);
+    expect(
+      t.widget<ListTile>(find.widgetWithText(ListTile, 'phone-model')).onTap,
+      isNull,
+    );
+    await press(find.byTooltip('刷新配置'));
+    expect(find.text('请填写 nanoMuse 服务令牌'), findsOneWidget);
+    await press(find.byIcon(Icons.close).last);
+    expect(find.textContaining('今天去看海'), findsOneWidget);
     final profiles = [
       {'id': '1', 'model': 'mini', 'url': 'https://one.example/v1'},
       {'id': '2', 'model': 'large', 'url': 'https://two.example/v1'},

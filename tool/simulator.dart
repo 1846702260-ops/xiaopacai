@@ -8,9 +8,14 @@ Future<void> main() async {
   if (!Platform.isIOS || !const bool.fromEnvironment('CI_SIMULATOR')) {
     throw StateError('Simulator only');
   }
-  final result = File(
-    '${Platform.environment['HOME']}/Documents/pacai-check.txt',
-  );
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  const bridge = MethodChannel('pocket');
+  final home = await bridge
+      .invokeMethod<String>('testContainer')
+      .timeout(const Duration(seconds: 30));
+  if (home == null || !home.startsWith('/'))
+    throw StateError('Missing simulator sandbox');
+  final result = File('$home/Documents/pacai-check.txt');
   void stage(String value) {
     debugPrint('PACAI_CHECK $value');
     result.writeAsStringSync(value);
@@ -18,25 +23,33 @@ Future<void> main() async {
 
   try {
     stage('boot');
-    final library = Directory('${Platform.environment['HOME']}/Library');
+    final library = Directory('$home/Library');
     final legacy = File('${library.path}/pacai-v2.json');
     if (!legacy.existsSync())
       legacy.writeAsStringSync('{"guided":true,"history":[],"petName":"迁移检查"}');
     app.main();
     stage('binding');
-    final binding = WidgetsBinding.instance;
+
     final view = binding.platformDispatcher.views.first;
     await binding.endOfFrame;
     stage('frame');
     await Future<void>.delayed(const Duration(seconds: 2));
     Element? editor;
+    bool restored = false;
     void visit(Element e) {
       if (e.widget.key == const ValueKey('chat-field')) editor = e;
+      if (e.widget is Text && (e.widget as Text).data == '迁移检查')
+        restored = true;
       e.visitChildren(visit);
     }
 
-    visit(binding.rootElement!);
-    const bridge = MethodChannel('pocket');
+    for (int i = 0; i < 50 && !restored; i++) {
+      visit(binding.rootElement!);
+      if (!restored)
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (!restored) throw StateError('Migrated pet name missing');
+
     final proposal = await bridge.invokeMapMethod(
       'parseReply',
       '```nanomuse-goal\n{"title":"周末计划","steps":["散步"],"due":"2030-02-10"}\n```',
@@ -55,6 +68,7 @@ Future<void> main() async {
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
     await Future<void>.delayed(const Duration(seconds: 4));
+    visit(binding.rootElement!);
     final field = editor!.widget as TextField;
     if (!field.focusNode!.hasFocus || view.viewInsets.bottom <= 0)
       throw StateError(

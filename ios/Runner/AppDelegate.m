@@ -43,6 +43,12 @@
   __weak AppDelegate *weakSelf = self;
   [channel
       setMethodCallHandler:^(FlutterMethodCall *call, FlutterResult result) {
+#if TARGET_OS_SIMULATOR
+        if ([call.method isEqual:@"testContainer"]) {
+          result(NSHomeDirectory());
+          return;
+        }
+#endif
         if ([call.method isEqual:@"deadline"]) {
           result([PacaiCore deadline:call.arguments]);return;
         }

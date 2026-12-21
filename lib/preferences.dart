@@ -347,6 +347,16 @@ extension Preferences on _StudioState {
                 field('共享记忆 · 随聊天发给当前兼容模型', memory, (v) => memory = v),
               ]),
               group('主动陪伴', [
+                if (isMuse)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('智能体与主动陪伴'),
+                    subtitle: const Text('服务端 · 频率和免打扰时间'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      servicePreferences();
+                    },
+                  ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('每日问候'),

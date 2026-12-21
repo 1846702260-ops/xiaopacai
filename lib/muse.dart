@@ -166,6 +166,157 @@ extension MuseFeatures on _StudioState {
     });
   }
 
+  Future<void> servicePreferences() async {
+    final connection = config;
+    if (!isMuse) {
+      museHub();
+      return;
+    }
+    try {
+      final api = await museApi();
+      final data = await api.request('settings') as Map;
+      if (!mounted || config != connection) return;
+      final profile = data['profile'] as Map;
+      var level = profile['proactivity'] ?? 'default';
+      String quiet = profile['quiet_hours'] ?? '',
+          name = profile['user_name'] ?? '';
+      bool thinking = data['agent']['show_thinking'] == true,
+          syncIdentity = false,
+          saving = false;
+      String problem = '';
+      await sheet(
+        '智能体与主动陪伴',
+        (ctx) => StatefulBuilder(
+          builder: (ctx, update) {
+            Future<void> save() async {
+              if (saving || config != connection) return;
+              if (quiet.isNotEmpty &&
+                  !RegExp(
+                    r'^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$',
+                  ).hasMatch(quiet)) {
+                update(() => problem = '请按 22:00-08:00 填写，或留空关闭');
+                return;
+              }
+              update(() {
+                saving = true;
+                problem = '';
+              });
+              try {
+                await api.request(
+                  'settings',
+                  method: 'PUT',
+                  body: {
+                    'profile': {
+                      'user_name': name,
+                      'proactivity': level,
+                      'quiet_hours': quiet,
+                      if (syncIdentity) ...{'name': petName, 'style': persona},
+                    },
+                    'show_thinking': thinking,
+                  },
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) notice('服务设置已更新');
+              } catch (e) {
+                if (ctx.mounted)
+                  update(() {
+                    saving = false;
+                    problem = friendly(e);
+                  });
+              }
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${data["llm"]["provider"]} · ${data["llm"]["model"]}',
+                  style: style(14, lime),
+                ),
+                gap,
+                Text('主动联系频率', style: style(16)),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final e in const {
+                      'off': '关闭',
+                      'low': '低',
+                      'default': '标准',
+                      'high': '高',
+                    }.entries)
+                      ChoiceChip(
+                        label: Text(e.value),
+                        selected: level == e.key,
+                        onSelected: saving
+                            ? null
+                            : (_) => update(() => level = e.key),
+                      ),
+                  ],
+                ),
+                gap,
+                TextFormField(
+                  enabled: !saving,
+                  initialValue: quiet,
+                  decoration: const InputDecoration(
+                    labelText: '免打扰 · 服务器时间',
+                    hintText: '22:00-08:00',
+                  ),
+                  onChanged: (v) => quiet = v.trim(),
+                ),
+                gap,
+                TextFormField(
+                  enabled: !saving,
+                  initialValue: name,
+                  decoration: const InputDecoration(labelText: '希望怎么称呼你'),
+                  onChanged: (v) => name = v.trim(),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('显示思考过程'),
+                  value: thinking,
+                  onChanged: saving ? null : (v) => update(() => thinking = v),
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('同步「$petName」的名字与人格'),
+                  subtitle: const Text('保存时替换服务端名称与风格，影响同一服务的其他设备。'),
+                  value: syncIdentity,
+                  onChanged: saving
+                      ? null
+                      : (v) => update(() => syncIdentity = v),
+                ),
+                ExpansionTile(
+                  title: Text('工具与权限 · ${(data["tools"] as List).length}'),
+                  children: [
+                    for (final tool in data['tools'])
+                      ListTile(
+                        title: Text(tool['name']),
+                        subtitle: Text(tool['description'] ?? ''),
+                        trailing: Text(tool['risk'] ?? ''),
+                      ),
+                  ],
+                ),
+                Text(
+                  '主动消息由服务端生成，可能消耗模型额度。请在动态和主聊天中查看。',
+                  style: style(13, muted),
+                ),
+                if (problem.isNotEmpty)
+                  Text(problem, style: style(14, Colors.orangeAccent)),
+                gap,
+                FilledButton(
+                  onPressed: saving ? null : save,
+                  child: Text(saving ? '正在保存…' : '保存到服务端'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    } catch (e) {
+      if (mounted) notice(friendly(e));
+    }
+  }
+
   void museHub() {
     if (!isMuse) {
       if (profiles.any((p) => p['mode'] == 'nano')) {
@@ -186,6 +337,15 @@ extension MuseFeatures on _StudioState {
             onTap: () {
               Navigator.pop(c);
               museSetup(config);
+            },
+          ),
+          ListTile(
+            leading: Icon(Icons.tune, color: lime),
+            title: const Text('智能体与主动陪伴'),
+            subtitle: const Text('人格、联系频率、免打扰与工具权限'),
+            onTap: () {
+              Navigator.pop(c);
+              servicePreferences();
             },
           ),
           for (final key in museSections.keys)
@@ -433,6 +593,7 @@ extension MuseFeatures on _StudioState {
       };
       chat.addAll({
         'thread': id,
+        if (id == 'main') 'main': true,
         'museProfile': config['id'],
         'museRoot': config['url'],
         'title': name,

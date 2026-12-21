@@ -326,6 +326,10 @@ class _StudioState extends State<Studio>
   }
 
   void mainChat() {
+    if (isMuse) {
+      openMuse('main', '主聊天');
+      return;
+    }
     final root = history
         .where(
           (c) =>

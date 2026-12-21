@@ -8,6 +8,26 @@ Future<void> main(List<String> args) async {
   );
   if (!(await api.threads()).any((e) => e['id'] == 'main'))
     throw StateError('main');
+  await api.timeline('main');
+  final settings = await api.request(
+    'settings',
+    method: 'PUT',
+    body: {
+      'profile': {
+        'quiet_hours': '22:00-08:00',
+        'proactivity': 'low',
+        'name': '小趴菜',
+        'style': '温柔',
+      },
+      'show_thinking': true,
+    },
+  );
+  final stored = await api.request('settings');
+  if (settings['profile']['quiet_hours'] != '22:00-08:00' ||
+      stored['profile']['proactivity'] != 'low' ||
+      stored['profile']['style'] != '温柔' ||
+      stored['agent']['show_thinking'] != true)
+    throw StateError('settings');
   final id = await api.create('chat');
   final eid = await api.send(id, 'hi', []);
   for (int i = 0; i < 50; i++) {

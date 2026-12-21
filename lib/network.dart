@@ -45,7 +45,7 @@ class ApiClient {
     String? requestId,
     bool events = false,
   }) async {
-    if (key.isEmpty) throw const FormatException('请先填写网关密钥 API_SERVER_KEY');
+    if (key.isEmpty) throw const FormatException('请先填写 API Key');
     final req = await _client.openUrl(
       body == null ? 'GET' : 'POST',
       Uri.parse('$root$path'),

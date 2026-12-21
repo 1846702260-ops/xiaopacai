@@ -18,5 +18,8 @@ with ZipFile(ipa) as z:
     assert root + "_CodeSignature/CodeResources" not in z.namelist()
     for path in ["Runner", "Frameworks/App.framework/App", "Frameworks/Flutter.framework/Flutter"]:
         assert z.getinfo(root + path).file_size > 10000
+    runner=z.read(root + "Runner")
+    for symbol in [b"PacaiCore", b"NanoMuseGoalDeadline", b"parseReply:", b"sqlite3_open"]:
+        assert symbol in runner, symbol
     assert all("PacaiHost" not in name for name in z.namelist())
     print(info["MinimumOSVersion"], ipa.stat().st_size, hashlib.sha256(ipa.read_bytes()).hexdigest())

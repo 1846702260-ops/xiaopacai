@@ -1,3 +1,4 @@
+import 'package:pocket/scene.dart' show appearance;
 import 'dart:io';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -93,6 +94,12 @@ void main() {
     });
     await t.pump();
     await snap('Home');
+    appearance.value = 1;
+    await t.pumpAndSettle();
+    await snap('Light');
+    appearance.value = 0;
+    await t.pumpAndSettle();
+
     Future<void> press(Finder finder) async {
       await t.tap(finder);
       await t.pump();
@@ -281,7 +288,20 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     expect(find.text('宠物待机动画'), findsOneWidget);
     await snap('Settings');
+    await t.ensureVisible(find.text('紫暮'));
+    await t.pumpAndSettle();
     await tap(find.text('紫暮'));
+    expect(
+      t
+          .widget<ChoiceChip>(
+            find.ancestor(
+              of: find.text('紫暮'),
+              matching: find.byType(ChoiceChip),
+            ),
+          )
+          .selected,
+      isTrue,
+    );
     await t.ensureVisible(find.text('月兔'));
     await t.pump();
     await tap(find.text('月兔'));

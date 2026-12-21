@@ -1,8 +1,8 @@
-小趴菜 Flutter preview 5.0.0 build 13
+小趴菜 Flutter preview 5.0.0 build 15
 Distributed under GNU GPL v3 or later without warranty. See LICENSE.
 Corresponding source: https://github.com/1846702260-ops/xiaopacai/tree/flutter-v5
 nanoMuse (C) nanoMuse contributors and OpenMinis (C) OpenMinis authors.
 Runtime submodule https://github.com/nano-muse/nanoMuse/tree/85b5b789224bc308ec37446fdecffdcc2afab07e
 Historical full integration sources target upstream b5fe247f916ec0779dd750a808b393ad785a9240.
-The Flutter preview uses a separate nanoMuse service and custom Flutter interface.
+The app embeds adapted nanoMuse Foundation logic (see tool/extract_core.py) and uses the optional Python service. Flutter UI by this project.
 Upstream notices and individual third-party licenses continue to apply.

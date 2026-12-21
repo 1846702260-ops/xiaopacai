@@ -18,6 +18,17 @@ void main() {
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
       call,
     ) async {
+      if (call.method == 'legacyChats') {
+        return {
+          'rows': call.arguments['id'] == null
+              ? [
+                  {'id': 'old-a', 'title': '旧版测试会话'},
+                ]
+              : [
+                  {'role': 'user', 'content': '历史文字'},
+                ],
+        };
+      }
       if (call.method == 'recents') {
         return [
           for (final (i, path) in [
@@ -306,6 +317,23 @@ void main() {
     await t.pump();
     await tap(find.text('月兔'));
     await snap('Pet');
+    final archive = find.text('导入旧版文字对话');
+    await t.ensureVisible(archive);
+    await t.pumpAndSettle();
+    await tap(archive);
+    await tap(find.text('旧版测试会话'));
+    expect(find.text('确认导入'), findsOneWidget);
+    expect(find.text('确认删除'), findsNothing);
+    await tap(find.text('取消'));
+    expect(find.text('已导入'), findsNothing);
+    await tap(find.text('旧版测试会话'));
+    await tap(find.text('确认导入'));
+    expect(find.text('已导入'), findsOneWidget);
+    expect(
+      t.widget<ListTile>(find.widgetWithText(ListTile, '旧版测试会话')).enabled,
+      isFalse,
+    );
+    await tap(find.byIcon(Icons.close).last);
     await t.ensureVisible(find.byIcon(Icons.close).first);
     await t.pump();
     await t.tap(find.byIcon(Icons.close).first);
